@@ -5,6 +5,10 @@ import AuthPage from "./pages/AuthPage";
 import Home from "./pages/Home";
 import ResetAccessPage from "./pages/ResetAccessPage";
 import WorkersPage from "./pages/WorkersPage";
+import CatalogPage from "./pages/CatalogPage";
+import CategoriesPage from "./pages/CategoriesPage";
+import ProductsPage from "./pages/ProductsPage";
+import ProductEditorPage from "./pages/ProductEditorPage";
 import { api } from "./services/api";
 
 export default function PlatformApp() {
@@ -80,9 +84,9 @@ export default function PlatformApp() {
 
   useEffect(() => {
     if (loading || !tenant) return;
-    if (!user && !["/login", "/registro"].includes(route))
+    if (!user && !["/", "/catalogo", "/login", "/registro"].includes(route))
       navigate("/login", true);
-    if (user && ["/login", "/registro", "/"].includes(route))
+    if (user && ["/login", "/registro"].includes(route))
       navigate("/cuenta", true);
     if (user && user.role !== "admin" && route.startsWith("/admin/"))
       navigate("/cuenta", true);
@@ -109,6 +113,8 @@ export default function PlatformApp() {
         </button>
       </main>
     );
+  if (["/", "/catalogo"].includes(route))
+    return <CatalogPage tenant={tenant} user={user} navigate={navigate} />;
   if (!user)
     return (
       <AuthPage
@@ -132,6 +138,19 @@ export default function PlatformApp() {
         <WorkersPage navigate={navigate} />
       ) : route === "/admin/restablecer" && user.role === "admin" ? (
         <ResetAccessPage key={path} />
+      ) : route === "/admin/productos" && user.role === "admin" ? (
+        <ProductsPage navigate={navigate} />
+      ) : route === "/admin/categorias" && user.role === "admin" ? (
+        <CategoriesPage />
+      ) : (route === "/admin/productos/nuevo" ||
+          /^\/admin\/productos\/\d+\/editar$/.test(route)) &&
+        user.role === "admin" ? (
+        <ProductEditorPage
+          key={route}
+          tenant={tenant}
+          productId={route.match(/^\/admin\/productos\/(\d+)\/editar$/)?.[1]}
+          navigate={navigate}
+        />
       ) : (
         <AccountPage user={user} tenant={tenant} />
       )}

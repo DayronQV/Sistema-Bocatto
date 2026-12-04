@@ -15,21 +15,27 @@ export class ApiError extends Error {
 // La sesión viaja en una cookie HttpOnly; las escrituras incluyen el token CSRF.
 export async function api(
   path,
-  { method = "GET", data, signal, notifyUnauthorized = true } = {},
+  { method = "GET", data, signal, notifyUnauthorized = true, raw = false } = {},
 ) {
   const headers = { Accept: "application/json" };
 
   if (!["GET", "HEAD"].includes(method)) {
     const csrf = await api("/auth/csrf", { signal });
     headers["X-CSRF-TOKEN"] = csrf.csrf_token;
-    headers["Content-Type"] = "application/json";
+    if (!(data instanceof FormData))
+      headers["Content-Type"] = "application/json";
   }
 
   const response = await fetch(`${apiBaseUrl}${path}`, {
     method,
     credentials: "same-origin",
     headers,
-    body: data === undefined ? undefined : JSON.stringify(data),
+    body:
+      data === undefined
+        ? undefined
+        : data instanceof FormData
+          ? data
+          : JSON.stringify(data),
     signal,
   });
   const body =
@@ -53,7 +59,7 @@ export async function api(
     throw new ApiError(message, response.status, body.errors);
   }
 
-  return body.data ?? body;
+  return raw ? body : (body.data ?? body);
 }
 
 export async function getWorkers(page = 1, signal) {
