@@ -210,6 +210,18 @@ una necesidad real dentro del proyecto.
 
 ## 6. Estructura general
 
+El catálogo público consulta `/api/catalog/categories` y `/api/catalog/products`.
+La administración utiliza `/api/admin/categories` y `/api/admin/products`, con
+sesión activa, rol administrador y policies. `Category` y `Product` utilizan
+el mismo aislamiento Eloquent por negocio que las cuentas. La asociación entre
+producto y categoría también se protege mediante una clave foránea compuesta.
+
+Las imágenes se validan como PNG/JPG/WEBP de hasta 5 MB y 4096 × 4096 píxeles,
+con nombres generados y carpetas privadas por tenant. `CatalogImages` sirve los
+archivos por la API después de comprobar visibilidad o permisos administrativos.
+El navegador no recibe ni elige rutas internas. La categoría inactiva retira sus
+productos de la oferta sin alterar su disponibilidad manual ni borrar registros.
+
 Laravel y React tienen sus dependencias y herramientas en carpetas
 separadas. Docker Compose coordina ambos entornos y PostgreSQL.
 

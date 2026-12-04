@@ -33,9 +33,20 @@
 - [x] Login React basado en la referencia de BOCATTO, con recurso gráfico exclusivo y diseño adaptable.
 - [x] Pruebas PostgreSQL de autenticación, permisos, sesiones e intentos cruzados; compilación y flujos principales revisados en navegador.
 
-## F04–F08 — Funcionalidades y validación
+## F04 — Administración y catálogo público
 
-- [ ] F04: administración y catálogo público.
+- [x] Categorías y productos con aislamiento por tenant, relaciones y restricciones PostgreSQL.
+- [x] Administración de categorías, productos, disponibilidad manual y desactivación sin borrado.
+- [x] Imágenes PNG/JPG/WEBP validadas, carpetas por negocio y lectura mediante API autorizada.
+- [x] Catálogo público React con búsqueda, categorías, filtros de precio, orden y detalle.
+- [x] Menús ficticios separados: ocho productos de BOCATTO y cuatro del segundo negocio.
+- [x] Suite PostgreSQL completa: 144 pruebas y 548 comprobaciones; compilación React correcta.
+- [x] Revisión de escritorio en navegador: catálogo, filtro de categorías, detalle, login y formulario de producto.
+- [x] Carga y edición multipart verificadas contra el servidor local con una imagen de 2,6 MB y CSRF.
+- [ ] Completar la revisión visual móvil y la selección de archivos desde el navegador; la sesión de comprobación se interrumpió.
+
+## F05–F08 — Funcionalidades y validación
+
 - [ ] F05: carrito, checkout y registro del pedido.
 - [ ] F06: pagos simulados y confirmación.
 - [ ] F07: atención, seguimiento y cancelación elegible.

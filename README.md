@@ -48,7 +48,7 @@ se ejecutan desde la raíz, no dentro de esas carpetas.
    ```
 
 La clave se genera una sola vez para una instalación nueva. Las migraciones
-preparan las tablas base de Laravel, los negocios y la pertenencia de sus usuarios.
+preparan las tablas base de Laravel, los negocios, las cuentas, las categorías y los productos.
 En una instalación existente se
 conservan `backend/.env`, la clave de aplicación y el volumen PostgreSQL.
 
@@ -86,6 +86,9 @@ organización con HTTPS y cookies Secure. CORS no permite otros orígenes.
 - `backend/app/Models/Concerns/BelongsToTenant.php`: protege la pertenencia de los modelos comerciales.
 - `backend/database/seeders/TenantSeeder.php`: datos iniciales de negocios y administradores.
 - `backend/database/seeders/DatabaseSeeder.php`: ejecuta la carga de los seeders.
+- `backend/database/seeders/CatalogSeeder.php`: menús ficticios separados por negocio.
+- `backend/app/Http/Controllers/CatalogController.php`: consulta pública del menú.
+- `backend/app/Services/CatalogImages.php`: almacenamiento y lectura de imágenes por negocio.
 - `backend/app/Http/Controllers/AuthController.php`: sesión, registro y contraseña propia.
 - `backend/app/Http/Controllers/WorkerController.php`: administración de trabajadores.
 - `backend/app/Http/Controllers/AdminPasswordController.php`: restablecimiento administrativo.
@@ -95,7 +98,8 @@ organización con HTTPS y cookies Secure. CORS no permite otros orígenes.
 - `frontend/src/PlatformApp.jsx`: negocio, sesión y navegación según el rol.
 - `frontend/src/pages/Home.jsx`: página inicial y consulta de estado.
 - `frontend/src/services/api.js`: acceso HTTP a la API.
-- `frontend/src/styles/app.css`: Tailwind.
+- `frontend/src/styles/app.css`: Tailwind y estilos generales.
+- `frontend/src/styles/catalog.css`: catálogo y administración del menú.
 - `frontend/vite.config.js`: servidor React, compilación y proxy de desarrollo.
 
 El modelo `User`, las migraciones, factories y seeders base de Laravel se
@@ -169,17 +173,77 @@ con slug `bocatto`. Un subdominio desconocido, reservado o el dominio central
 recibe un error 404 en esta ruta. El contexto del negocio se limpia al terminar
 la solicitud, incluso ante una excepción. `/api/status` sigue disponible sin un negocio.
 
-Los modelos comerciales usan `BelongsToTenant`; actualmente se aplica a `User`.
+Los modelos comerciales usan `BelongsToTenant`; se aplica a `User`, `Category` y `Product`.
 Sus consultas Eloquent incluyen `tenant_id` automáticamente, también para conteos,
 búsquedas por ID y resolución de parámetros de rutas. Sin contexto se rechaza la
 operación. Las altas reciben el negocio del contexto y las actualizaciones no
-pueden trasladar registros a otro negocio. Los modelos de catálogo y pedidos
-incorporarán el mismo control cuando se implementen en sus fases.
+pueden trasladar registros a otro negocio. Los modelos de pedidos incorporarán
+el mismo control cuando se implementen en su fase.
 
 Los seeders y procesos internos usan `TenantContext::run($tenant, $callback)` para
 trabajar explícitamente con un negocio y restaurar el contexto anterior al terminar.
 `UserFactory` usa ese negocio y requiere que el contexto esté establecido.
 `Tenant` es el registro central sin filtro, consultado antes de identificar el subdominio.
+
+## Catálogo y administración del menú
+
+El catálogo se consulta sin iniciar sesión en la raíz del subdominio:
+[BOCATTO](http://bocatto.localhost:5173/) y
+[segundo negocio](http://otro-local.localhost:5173/). Permite buscar por texto,
+filtrar por categoría, precio y disponibilidad, ordenar y consultar el detalle.
+Los precios se presentan en USD. Los productos no disponibles no se pueden seleccionar;
+los productos o categorías desactivados no aparecen en el menú público.
+
+El administrador gestiona `/admin/categorias`, `/admin/productos` y
+`/admin/productos/nuevo`. Puede editar productos, cambiar disponibilidad y
+retirar categorías o productos sin borrar sus registros. Los trabajadores y
+clientes no pueden administrar el menú. Cada producto debe usar una categoría
+de su negocio; una clave foránea compuesta también lo garantiza en PostgreSQL.
+
+La disponibilidad es manual, sin inventario. El carrito y las compras corresponden
+a F05. Los controles de promociones, reportes y notificaciones no forman parte del catálogo.
+
+Las imágenes opcionales admiten PNG, JPG o WEBP, hasta 5 MB y 4096 × 4096 píxeles.
+El servidor valida el contenido, genera el nombre y guarda los archivos en
+`backend/storage/app/private/catalog/{tenant_id}/`. Se sirven por rutas de API
+que comprueban el negocio y la visibilidad; no es necesario ejecutar `storage:link`.
+Reemplazar o quitar una imagen elimina únicamente el archivo anterior del producto.
+`docker/app/uploads.ini` configura PHP para recibir estos formularios.
+
+| Método y ruta bajo `/api` | Acceso |
+| --- | --- |
+| `GET /catalog/categories`, `GET /catalog/products` | Público, negocio del subdominio |
+| `GET /catalog/products/{product}`, `GET /catalog/products/{product}/image` | Producto visible del negocio |
+| `GET/POST /admin/categories`, `GET/PATCH /admin/categories/{category}` | Administrador |
+| `GET/POST /admin/products`, `GET/PATCH /admin/products/{product}` | Administrador |
+| `GET /admin/products/{product}/image` | Administrador, incluye productos inactivos |
+
+Los formularios con imagen envían `FormData`; para editar utilizan POST con
+`_method=PATCH` y el token CSRF. Las rutas no permiten borrado físico del catálogo.
+
+Para preparar los menús de demostración con las tablas migradas:
+
+```powershell
+docker compose exec -T app php artisan db:seed --class=CatalogSeeder --no-interaction
+```
+
+`DatabaseSeeder` también carga este seeder después de los negocios. Incluye ocho
+productos de BOCATTO y cuatro del segundo local. Repetirlo conserva los registros
+existentes identificados por categoría y nombre, sus precios, imágenes y estados;
+no elimina productos añadidos. Si se renombra un ejemplo, una carga posterior puede
+volver a crear su nombre original. Estos fixtures solo se cargan en local/testing.
+
+Los recursos gráficos del menú se prepararon con la herramienta integrada `imagegen`,
+tomando las referencias como guía. Los PNG están en
+`backend/database/seeders/assets/bocatto/`; la hamburguesa del banner se conserva
+también en `frontend/public/brands/bocatto/menu-burger.png`. Solo BOCATTO utiliza
+estos recursos; el segundo local tiene una presentación genérica.
+
+Prompts de los cuatro recursos: fotografía de hamburguesa doble con ajonjolí,
+lechuga, tomate y cheddar, completa y recortada sobre fondo transparente;
+pizza de pepperoni con mozzarella sobre tabla de madera; salchipapas con salsas;
+y vaso de cola con hielo y condensación. Las tres últimas usan fondo de restaurante
+cálido y desenfocado. Composición cuadrada, producto completo, sin textos, marcas ni interfaz.
 
 El filtro no se puede desactivar mediante `withoutGlobalScopes()`; las escrituras
 masivas sin comprobaciones, como `upsert`, no están habilitadas para estos modelos.
@@ -235,7 +299,7 @@ las cuentas de trabajadores desde su interfaz.
 
 El dominio base es `localhost`. La API resuelve los subdominios de los negocios
 registrados. El dominio central muestra el estado de la plataforma; cada
-subdominio tiene sus formularios de acceso y páginas privadas según el rol.
+subdominio tiene su catálogo público, formularios de acceso y páginas privadas según el rol.
 `otro-local` es un identificador de demostración, no el nombre comercial
 definitivo del segundo negocio.
 

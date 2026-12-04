@@ -235,7 +235,7 @@ CREATE UNIQUE INDEX payment_attempts_one_approval
 
 Las FK evitan asociaciones cruzadas; **no filtran las lecturas ni autorizan usuarios**. Laravel debe establecer el tenant por el host válido, aplicar el contexto a todas las consultas y verificar identidad y propiedad del recurso. No confiar en `tenant_id` recibido del cliente ni en el contenido de un token sin validarlo. Las relaciones Eloquent pueden usar sus IDs simples dentro de ese contexto; las FK compuestas constituyen una protección adicional en PostgreSQL.
 
-`User` utiliza `BelongsToTenant` y `TenantBuilder`: sus consultas se filtran por el
+`User`, `Category` y `Product` utilizan `BelongsToTenant` y `TenantBuilder`: sus consultas se filtran por el
 `TenantContext` actual y las escrituras rechazan pertenencias cruzadas. Los modelos
 comerciales posteriores incorporarán el mismo control. Los seeders utilizan un
 contexto explícito por negocio; el SQL directo no recibe estos filtros automáticamente.
