@@ -1,11 +1,15 @@
 <?php
 
+use App\Http\Middleware\EnsureAccountActive;
+use App\Http\Middleware\RequireRole;
 use App\Http\Middleware\ResolveTenant;
+use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Session\Middleware\StartSession;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -18,8 +22,12 @@ return Application::configure(basePath: dirname(__DIR__))
         // Las rutas de negocio requieren un tenant válido en el subdominio.
         $middleware->alias([
             'tenant' => ResolveTenant::class,
+            'account.active' => EnsureAccountActive::class,
+            'role' => RequireRole::class,
         ]);
-        $middleware->prependToPriorityList(SubstituteBindings::class, ResolveTenant::class);
+        $middleware->prependToPriorityList([EncryptCookies::class, SubstituteBindings::class], ResolveTenant::class);
+        $middleware->appendToPriorityList(StartSession::class, EnsureAccountActive::class);
+        $middleware->appendToPriorityList(EnsureAccountActive::class, RequireRole::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

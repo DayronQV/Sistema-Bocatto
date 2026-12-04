@@ -1,0 +1,92 @@
+<?php
+
+namespace Tests;
+
+use App\Models\Tenant;
+use App\Models\User;
+use App\Tenancy\TenantContext;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+
+/** Ejecuta las pruebas de acceso en un esquema temporal y simula navegadores con cookies separadas. */
+abstract class TenantTestCase extends TestCase
+{
+    use DatabaseTransactions;
+
+    protected Tenant $bocatto;
+
+    protected Tenant $other;
+
+    protected User $administrator;
+
+    protected User $otherAdministrator;
+
+    protected string $password = 'ClaveSegura123!';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        if (DB::getDriverName() !== 'pgsql') {
+            $this->markTestSkipped('La autenticación multitenant requiere PostgreSQL.');
+        }
+
+        $schema = 'phase3_auth_test_'.Str::lower(Str::random(12));
+        DB::statement('CREATE SCHEMA "'.$schema.'"');
+        DB::statement('SET LOCAL search_path TO "'.$schema.'"');
+        foreach ([
+            '0001_01_01_000000_create_users_table.php',
+            '2026_12_04_173949_create_tenants_table.php',
+            '2026_12_04_191201_add_tenant_fields_to_users_table.php',
+            '2026_12_04_222042_add_auth_version_to_users_table.php',
+        ] as $migration) {
+            (require database_path('migrations/'.$migration))->up();
+        }
+
+        $this->bocatto = Tenant::factory()->create(['name' => 'BOCATTO', 'slug' => 'bocatto']);
+        $this->other = Tenant::factory()->create(['slug' => 'otro-local']);
+        $this->administrator = $this->createAccount($this->bocatto, ['role' => 'admin', 'email' => 'admin@example.com']);
+        $this->otherAdministrator = $this->createAccount($this->other, ['role' => 'admin', 'email' => 'admin@example.com']);
+    }
+
+    protected function createAccount(Tenant $tenant, array $attributes = []): User
+    {
+        return app(TenantContext::class)->run($tenant, fn () => User::factory()->create(array_replace([
+            'password' => $this->password,
+            'role' => 'customer',
+            'is_active' => true,
+        ], $attributes))->refresh());
+    }
+
+    /** La sesión en memoria se limpia antes de cargar la cookie de cada navegador simulado. */
+    protected function requestTo(array &$cookies, Tenant $tenant, string $method, string $path, array $data = [], array $headers = []): TestResponse
+    {
+        app('session')->driver()->flush();
+        $this->defaultCookies = [];
+        $this->unencryptedCookies = $cookies;
+        $this->withCredentials();
+
+        $response = $this->json($method, 'http://'.$tenant->slug.'.localhost'.$path, $data, $headers);
+
+        foreach ($response->headers->getCookies() as $cookie) {
+            if ($cookie->getExpiresTime() !== 0 && $cookie->getExpiresTime() < time()) {
+                unset($cookies[$cookie->getName()]);
+            } else {
+                $cookies[$cookie->getName()] = $cookie->getValue();
+            }
+        }
+
+        return $response;
+    }
+
+    protected function loginAs(array &$cookies, User $user, bool $remember = false, ?string $password = null): TestResponse
+    {
+        return $this->requestTo($cookies, Tenant::findOrFail($user->tenant_id), 'POST', '/api/auth/login', [
+            'email' => $user->email,
+            'password' => $password ?? $this->password,
+            'remember' => $remember,
+        ]);
+    }
+}

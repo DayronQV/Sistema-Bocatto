@@ -6,6 +6,7 @@ use App\Models\Tenant;
 use App\Tenancy\TenantContext;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 /** Identifica el negocio de la dirección antes de ejecutar una ruta comercial. */
@@ -22,6 +23,7 @@ class ResolveTenant
     {
         $request->attributes->remove('tenant');
         $this->context->clear();
+        Auth::forgetGuards();
 
         $host = $request->getHost();
         $suffix = '.'.config('tenancy.base_domain');
@@ -50,6 +52,7 @@ class ResolveTenant
         try {
             return $next($request);
         } finally {
+            Auth::forgetGuards();
             $this->context->clear();
             $request->attributes->remove('tenant');
         }

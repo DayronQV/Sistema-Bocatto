@@ -29,7 +29,7 @@ class ApiStatusTest extends TestCase
     #[TestWith(['/forgot-password'])]
     #[TestWith(['/dashboard'])]
     #[TestWith(['/profile'])]
-    public function test_authentication_pages_remain_unavailable(string $path): void
+    public function test_backend_does_not_serve_frontend_authentication_pages(string $path): void
     {
         $this->get($path)->assertNotFound();
     }

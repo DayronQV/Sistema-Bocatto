@@ -14,7 +14,7 @@ use Illuminate\Notifications\Notifiable;
 
 /** Representa una cuenta; su negocio y sus permisos se asignan desde el backend. */
 #[Fillable(['name', 'email', 'password'])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'auth_version'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -45,6 +45,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'auth_version' => 'integer',
         ];
     }
 }
