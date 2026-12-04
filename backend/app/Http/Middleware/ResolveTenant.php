@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Models\Tenant;
+use Closure;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+
+/** Identifica el negocio de la dirección antes de ejecutar una ruta comercial. */
+class ResolveTenant
+{
+    /**
+     * Busca el negocio por su subdominio y lo conserva solo durante esta solicitud.
+     *
+     * @param  Closure(Request): (Response)  $next
+     */
+    public function handle(Request $request, Closure $next): Response
+    {
+        $request->attributes->remove('tenant');
+
+        $host = $request->getHost();
+        $suffix = '.'.config('tenancy.base_domain');
+
+        if (in_array($host, config('tenancy.central_domains'), true) || ! str_ends_with($host, $suffix)) {
+            abort(404, 'Negocio no encontrado.');
+        }
+
+        $slug = substr($host, 0, -strlen($suffix));
+
+        if (strlen($slug) > 63
+            || preg_match('/\A[a-z0-9]+(-[a-z0-9]+)*\z/', $slug) !== 1
+            || in_array($slug, config('tenancy.reserved_slugs'), true)) {
+            abort(404, 'Negocio no encontrado.');
+        }
+
+        $tenant = Tenant::query()->where('slug', $slug)->first();
+
+        if ($tenant === null) {
+            abort(404, 'Negocio no encontrado.');
+        }
+
+        $request->attributes->set('tenant', $tenant);
+
+        try {
+            return $next($request);
+        } finally {
+            $request->attributes->remove('tenant');
+        }
+    }
+}

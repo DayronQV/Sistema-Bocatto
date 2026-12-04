@@ -10,9 +10,9 @@ El repositorio contiene dos partes:
 - `docker/` y `docker-compose.yml`: entorno de desarrollo.
 
 React consulta la API mediante HTTP y JSON usando Fetch.
-Actualmente solo existe una página inicial y
-un endpoint público de estado; la autenticación y el aislamiento multitenant
-siguen pendientes.
+La página inicial consulta el estado de la API. El endpoint público del negocio
+identifica su subdominio mediante middleware. El registro de negocios, la
+autenticación y el aislamiento de las operaciones privadas siguen pendientes.
 
 ## Ejecutar el proyecto ya preparado
 
@@ -42,16 +42,17 @@ se ejecutan desde la raíz, no dentro de esas carpetas.
    docker compose run --rm --no-deps vite npm ci
    docker compose up -d
    docker compose exec -T app php artisan key:generate
-   docker compose exec -T app php artisan migrate --path=database/migrations/0001_01_01_000000_create_users_table.php --path=database/migrations/0001_01_01_000001_create_cache_table.php --path=database/migrations/0001_01_01_000002_create_jobs_table.php
+   docker compose exec -T app php artisan migrate
    ```
 
 La clave se genera una sola vez para una instalación nueva. Las migraciones
-actuales son las tablas base de Laravel. En una instalación existente se
+preparan las tablas base de Laravel, los negocios y la pertenencia de sus usuarios.
+En una instalación existente se
 conservan `backend/.env`, la clave de aplicación y el volumen PostgreSQL.
 
-En F01 se aplican únicamente las tres migraciones base indicadas. Las
-migraciones de negocio se completan y ejecutan en las fases correspondientes;
-la estructura de tenants pertenece a F02.
+Cada usuario requiere un negocio válido y su correo es único dentro de ese negocio.
+La migración de pertenencia requiere una tabla de usuarios vacía; si hay cuentas
+anteriores, deben prepararse y asignarse a negocios antes de aplicar ese cambio.
 
 ## Comunicación frontend–backend
 
@@ -70,8 +71,9 @@ autenticación, CSRF y configuración de dominios se definirá en F03.
 
 ## Archivos principales
 
-- `backend/routes/api.php`: endpoint `GET /api/status`.
-- `backend/bootstrap/app.php`: registro de rutas API y errores JSON.
+- `backend/routes/api.php`: `GET /api/status` y `GET /api/tenant`.
+- `backend/bootstrap/app.php`: registro de rutas API, middleware y errores JSON.
+- `backend/app/Http/Middleware/ResolveTenant.php`: identifica y valida el negocio por subdominio.
 - `frontend/index.html`: documento de entrada de React.
 - `frontend/src/app.jsx`: arranque de React.
 - `frontend/src/pages/Home.jsx`: página inicial y consulta de estado.
@@ -87,12 +89,18 @@ desarrollo para instrucciones de agentes, no un sistema de autenticación.
 
 ```powershell
 docker compose exec -T app php artisan test --compact
+
+docker compose exec -T -e DB_CONNECTION=pgsql -e DB_DATABASE=bocatto app php artisan test --compact
 docker compose run --rm --no-deps vite npm run build
 ```
 
 La compilación genera `frontend/dist/`. No se versionan las dependencias,
 archivos `.env` ni recursos compilados. Los archivos de bloqueo de Composer
 y NPM sí se conservan.
+
+El primer comando de pruebas usa SQLite y omite las pruebas específicas de PostgreSQL.
+El segundo las incluye en esquemas temporales dentro de PostgreSQL; cada prueba
+revierte sus cambios y conserva los datos de desarrollo.
 
 Para revisar el build localmente con el mismo proxy de API:
 
@@ -106,8 +114,15 @@ Detener la vista previa con Ctrl+C y volver a iniciar el desarrollo con
 En producción se debe servir `frontend/dist/` con un servidor web y reenviar
 `/api` a Laravel, o definir un dominio de API y CORS según el despliegue.
 
-La siguiente fase prevista es F02: base multitenant. Login, registro y
-recuperación corresponden a F03; no están implementados.
+F02 prepara la base multitenant y el autorregistro de negocios. El inicio de sesión,
+el registro de clientes y la recuperación corresponden a F03; no están implementados.
+
+`GET /api/tenant` devuelve únicamente el nombre y el slug del negocio del host.
+Por ejemplo, `http://bocatto.localhost:5173/api/tenant` requiere un negocio registrado
+con slug `bocatto`. Un subdominio desconocido, reservado o el dominio central
+recibe un error 404 en esta ruta. El contexto del negocio se limpia al terminar
+la solicitud; estas relaciones y el middleware no filtran automáticamente todas
+las consultas comerciales. `/api/status` sigue disponible sin un negocio.
 
 ## Configuración local
 
