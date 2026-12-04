@@ -33,7 +33,7 @@ abstract class TenantTestCase extends TestCase
             $this->markTestSkipped('La autenticación multitenant requiere PostgreSQL.');
         }
 
-        $schema = 'phase3_auth_test_'.Str::lower(Str::random(12));
+        $schema = 'tenant_test_'.Str::lower(Str::random(12));
         DB::statement('CREATE SCHEMA "'.$schema.'"');
         DB::statement('SET LOCAL search_path TO "'.$schema.'"');
         foreach ([
@@ -58,6 +58,14 @@ abstract class TenantTestCase extends TestCase
             'role' => 'customer',
             'is_active' => true,
         ], $attributes))->refresh());
+    }
+
+    /** Añade las tablas del catálogo solo a las pruebas que las necesitan. */
+    protected function createCatalogTables(): void
+    {
+        foreach (['2026_12_04_230648_create_categories_table.php', '2026_12_04_230656_create_products_table.php'] as $migration) {
+            (require database_path('migrations/'.$migration))->up();
+        }
     }
 
     /** La sesión en memoria se limpia antes de cargar la cookie de cada navegador simulado. */

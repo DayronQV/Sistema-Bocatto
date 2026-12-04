@@ -10,6 +10,7 @@ use Database\Seeders\TenantSeeder;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
@@ -34,6 +35,9 @@ class TenantSeederTest extends TestCase
         (require database_path('migrations/0001_01_01_000000_create_users_table.php'))->up();
         (require database_path('migrations/2026_12_04_173949_create_tenants_table.php'))->up();
         (require database_path('migrations/2026_12_04_191201_add_tenant_fields_to_users_table.php'))->up();
+        (require database_path('migrations/2026_12_04_230648_create_categories_table.php'))->up();
+        (require database_path('migrations/2026_12_04_230656_create_products_table.php'))->up();
+        Storage::fake('local');
     }
 
     public function test_default_seeder_loads_two_businesses_with_their_administrators_without_questions(): void

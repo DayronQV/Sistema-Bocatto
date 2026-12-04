@@ -2,6 +2,10 @@
 
 use App\Http\Controllers\AdminPasswordController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CatalogController;
+use App\Http\Controllers\CategoryController;
+use App\Http\Controllers\ProductController;
+use App\Http\Controllers\ProductImageController;
 use App\Http\Controllers\WorkerController;
 use App\Models\Tenant;
 use Illuminate\Http\JsonResponse;
@@ -21,6 +25,12 @@ Route::get('/tenant', function (Request $request): JsonResponse {
     ]);
 })->name('api.tenant.show');
 
+// El visitante puede consultar el menú sin crear una cuenta.
+Route::get('/catalog/categories', [CatalogController::class, 'categories'])->name('api.catalog.categories');
+Route::get('/catalog/products', [CatalogController::class, 'products'])->name('api.catalog.products.index');
+Route::get('/catalog/products/{product}/image', ProductImageController::class)->name('api.catalog.products.image');
+Route::get('/catalog/products/{product}', [CatalogController::class, 'show'])->name('api.catalog.products.show');
+
 // Las sesiones y la protección CSRF se aplican también a la API del frontend.
 Route::middleware('web')->group(function (): void {
     Route::get('/auth/csrf', [AuthController::class, 'csrf'])->name('api.auth.csrf');
@@ -36,6 +46,11 @@ Route::middleware('web')->group(function (): void {
             ->middleware('throttle:account-sensitive')->name('api.auth.password');
 
         Route::middleware('role:admin')->group(function (): void {
+            Route::get('/admin/products/{product}/image', ProductImageController::class)->name('api.admin.products.image');
+            Route::apiResource('/admin/categories', CategoryController::class)
+                ->except('destroy')->names('api.admin.categories');
+            Route::apiResource('/admin/products', ProductController::class)
+                ->except('destroy')->names('api.admin.products');
             Route::get('/workers', [WorkerController::class, 'index'])->name('api.workers.index');
             Route::post('/workers', [WorkerController::class, 'store'])->name('api.workers.store');
             Route::get('/workers/{worker}', [WorkerController::class, 'show'])->name('api.workers.show');

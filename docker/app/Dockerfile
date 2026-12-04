@@ -12,6 +12,8 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 WORKDIR /var/www/backend
 
+COPY docker/app/uploads.ini /usr/local/etc/php/conf.d/uploads.ini
+
 EXPOSE 8000
 
 CMD ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000"]
