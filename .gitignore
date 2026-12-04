@@ -1,0 +1,18 @@
+# Configuración local y credenciales
+.env
+.env.*
+!.env.example
+auth.json
+
+# Dependencias instaladas
+vendor/
+node_modules/
+
+# Archivos locales del editor y del sistema
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Registros de ejecución
+*.log

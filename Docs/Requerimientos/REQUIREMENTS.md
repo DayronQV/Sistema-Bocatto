@@ -1,0 +1,279 @@
+# BOCATTO — Especificación de requerimientos de software
+
+**Versión:** 3.0 — Alcance actualizado  
+**Tipo de sistema:** Aplicación web multitenant de pedidos y ventas en línea de comida rápida  
+**Estado:** Base de desarrollo; decisiones pendientes identificadas en la sección 8  
+**Documento relacionado:** `DECISIONS.md`
+
+## 1. Introducción
+
+BOCATTO permitirá que diferentes negocios de comida rápida, como hamburguesas, pizzas y salchipapas, utilicen una misma plataforma web, con catálogos, usuarios y pedidos independientes. Cada cliente tendrá una cuenta propia en el negocio donde compra.
+
+El cliente podrá explorar el catálogo, agregar productos al carrito, revisar su compra y acceder a una pantalla de finalización de compra (checkout). Allí proporcionará datos de facturación y entrega e ingresará una tarjeta ficticia para realizar un pago simulado. Tras una aprobación, podrá consultar el pedido y su estado. El administrador gestionará el catálogo y las cuentas de trabajadores; el personal autorizado atenderá los pedidos pagados hasta su entrega a domicilio.
+
+## 2. Objetivo
+
+Facilitar la compra en línea de comida rápida y la atención de pedidos de cada negocio mediante una plataforma sencilla, segura y mantenible, que reproduzca un flujo de comercio electrónico completo sin efectuar cobros reales y garantice el aislamiento multitenant.
+
+## 3. Alcance
+
+### 3.1. Incluido
+
+- Autorregistro de negocios, identificación por subdominio y alta de su administrador inicial.
+- Cuentas independientes por negocio, autenticación, recuperación de acceso y permisos por rol.
+- Administración de categorías, productos, precios, imágenes y disponibilidad manual.
+- Catálogo público, carrito de compras y checkout para clientes autenticados.
+- Registro de datos de facturación y entrega a domicilio gratuita.
+- Pago simulado con tarjetas ficticias y confirmación de compra en pantalla.
+- Gestión de cuentas de trabajadores, atención de pedidos y seguimiento por estados.
+- Cancelación administrativa y devolución simulada cuando corresponda, sin módulo independiente de devoluciones.
+
+### 3.2. Excluido
+
+Promociones, cupones y descuentos; ventas presenciales, POS, caja, arqueos y cuadres de caja; reportes y estadísticas de ventas; inventario cuantitativo, insumos, recetas y proveedores; nómina y contabilidad; facturación electrónica o fiscal; cobros reales y pasarelas externas en esta versión; retiro en local; cargos de envío; gestión de repartidores, rutas y GPS; aplicaciones móviles nativas y personalización avanzada de alimentos.
+
+Los pedidos y pagos se conservarán para la operación y su historial. No se requiere un módulo separado de ventas, facturación, reportes o administración de tarjetas.
+
+## 4. Actores
+
+| Actor | Responsabilidades |
+| --- | --- |
+| Visitante | Consultar el catálogo público de un negocio y acceder al registro o inicio de sesión. |
+| Cliente | Comprar en su negocio, gestionar su carrito, completar el checkout, pagar con tarjeta ficticia y consultar sus pedidos. |
+| Administrador del negocio | Registrar su negocio desde el dominio central y administrar las categorías, productos, cuentas de trabajadores y pedidos de su tenant. Puede cancelar pedidos elegibles y gestionar devoluciones simuladas. |
+| Trabajador | Consultar los pedidos pagados de su negocio, sus productos y datos de entrega necesarios, y actualizar los estados de atención. |
+
+El visitante no es un rol de cuenta. Los tres roles autenticados son administrador, trabajador y cliente. El simulador de pagos es un componente interno, no un usuario ni un proveedor externo. No se contempla un panel de superadministrador.
+
+## 5. Requerimientos funcionales (RF)
+
+Se mantienen los identificadores vigentes de la versión anterior para conservar la trazabilidad.
+
+### 5.1. Gestión multitenant
+
+#### RF-01. Autorregistro e identificación de negocios
+
+El sistema deberá permitir registrar un negocio desde el dominio central, solicitando su nombre comercial y los datos de su administrador inicial. Deberá crear el tenant y la cuenta administrativa asociada, asignarle un identificador único y un subdominio basado en su slug, y dirigir al administrador al acceso de su negocio. El alta del negocio y de su administrador deberá ser consistente: si falla una operación, no deberá quedar un registro incompleto.
+
+**Criterio de aceptación:** dos negocios se registran de forma independiente, obtienen subdominios diferentes y sus administradores acceden exclusivamente a su propio negocio.
+
+#### RF-02. Separación de información y acceso por negocio
+
+El sistema deberá identificar el tenant correspondiente a cada solicitud y asociar a él las cuentas, categorías, productos, carritos, pedidos, pagos y datos de facturación y entrega. Las operaciones privadas deberán comprobar la pertenencia al negocio y los permisos del usuario. El dominio central no habilitará operaciones privadas de los tenants.
+
+**Criterio de aceptación:** modificar un subdominio, URL o identificador no permite consultar ni modificar información privada de otro negocio; una solicitud comercial sin tenant válido se rechaza.
+
+### 5.2. Gestión de usuarios
+
+#### RF-03. Registro de clientes por negocio
+
+El sistema deberá permitir crear cuentas de clientes en el negocio correspondiente mediante nombre, correo electrónico y contraseña. El correo podrá repetirse en negocios diferentes, pero será único dentro de cada negocio. El registro público asignará exclusivamente el rol cliente.
+
+**Criterio de aceptación:** el mismo correo puede registrarse en dos negocios con credenciales e historiales independientes; un registro duplicado dentro del mismo negocio se rechaza.
+
+#### RF-04. Autenticación y recuperación de acceso
+
+El sistema deberá permitir que clientes, administradores y trabajadores inicien y cierren sesión y recuperen su acceso de forma segura en el contexto de su negocio. Se exigirá autenticación antes de finalizar una compra y para acceder a funciones privadas. Las cuentas desactivadas no podrán operar.
+
+**Criterio de aceptación:** las credenciales y los mecanismos de recuperación de un tenant no permiten acceder ni cambiar la contraseña de una cuenta de otro tenant, incluso si ambas tienen el mismo correo.
+
+#### RF-16. Administración de cuentas de trabajadores
+
+El administrador deberá poder crear, consultar, modificar, activar y desactivar cuentas de trabajadores de su negocio. Las credenciales deberán establecerse mediante un procedimiento seguro. El trabajador no podrá concederse privilegios de administrador.
+
+**Criterio de aceptación:** una cuenta creada por el administrador accede únicamente a las funciones de trabajador; al desactivarla se bloquean sus operaciones, incluidas las sesiones existentes, sin perder su historial.
+
+#### RF-17. Control de acceso por roles
+
+El administrador podrá gestionar el catálogo, las cuentas de trabajadores y los pedidos de su negocio. El trabajador solo podrá consultar y atender pedidos pagados, sin modificar productos, precios, usuarios ni resultados de pago. El cliente solo podrá comprar y acceder a sus propios datos y pedidos.
+
+**Criterio de aceptación:** el servidor rechaza solicitudes directas a funciones que el rol o el tenant no autoricen.
+
+### 5.3. Gestión y consulta del catálogo
+
+#### RF-05. Administración de categorías
+
+El administrador deberá poder crear, consultar, modificar y retirar de uso categorías de su catálogo, preservando la consistencia de los productos relacionados y de los pedidos históricos.
+
+**Criterio de aceptación:** las categorías solo organizan productos de su negocio; retirar una categoría no altera los pedidos anteriores ni permite comprar productos retirados de la oferta.
+
+#### RF-06. Administración de productos
+
+El administrador deberá poder crear, consultar, modificar y desactivar productos de su negocio, indicando nombre, descripción, categoría, precio, imagen cuando corresponda y disponibilidad. El control de disponibilidad será manual. Los precios serán positivos; los cambios no alterarán pedidos anteriores.
+
+**Criterio de aceptación:** actualizar un producto modifica el catálogo actual; los productos no disponibles no pueden comprarse y el historial mantiene sus datos originales.
+
+#### RF-07. Consulta pública del catálogo
+
+El sistema deberá mostrar el catálogo del negocio correspondiente sin exigir inicio de sesión. Los productos estarán organizados por categorías y mostrarán nombre, descripción, precio e imagen cuando exista. El sistema impedirá seleccionar productos no disponibles.
+
+**Criterio de aceptación:** un visitante puede explorar el catálogo sin cuenta y solo puede seleccionar productos disponibles del negocio actual.
+
+### 5.4. Carrito y finalización de compra
+
+#### RF-08. Carrito de compras
+
+El sistema deberá permitir agregar varios productos mientras se explora el catálogo, acceder a una pantalla de carrito, modificar cantidades positivas, retirar productos, seguir comprando y consultar el subtotal y total. Cada carrito estará limitado a un negocio. El sistema deberá conservar la selección del visitante al autenticarse en ese negocio y exigir una cuenta válida antes del checkout.
+
+Antes de confirmar el pedido, el servidor volverá a verificar precios y disponibilidad; informará cualquier cambio y requerirá una nueva confirmación. El envío será gratuito.
+
+**Criterio de aceptación:** el cliente agrega varios productos, revisa el carrito, modifica cantidades, inicia sesión si es necesario y conserva la selección del negocio; el total se recalcula y no se aceptan productos ajenos, agotados o cantidades inválidas.
+
+#### RF-09. Checkout: datos de facturación y entrega
+
+Al continuar al pago desde el carrito, el sistema deberá mostrar una pantalla de checkout con las siguientes secciones y el resumen de la compra:
+
+| Sección | Campos |
+| --- | --- |
+| Datos de facturación | Nombres y apellidos o razón social, correo electrónico, tipo y número de documento. |
+| Datos de entrega | Número de celular, ciudad, dirección y referencia del domicilio. |
+| Pago simulado | Nombre del titular ficticio, número de tarjeta de prueba, fecha de vencimiento y código de seguridad ficticio (CVV). |
+| Resumen | Productos, cantidades, subtotal, envío de USD 0,00 y total definitivo. |
+
+Los datos de facturación y entrega se validarán y asociarán al pedido antes de procesar el pago. La dirección será de entrega, sin exigir una segunda dirección de facturación. Los datos de tarjeta se tratarán exclusivamente en el simulador, conforme a RNF-03. No se emitirá factura electrónica ni fiscal. Para las demostraciones académicas deberán utilizarse identidades y tarjetas de prueba.
+
+**Criterio de aceptación:** no se puede procesar un pago sin los datos obligatorios; el usuario puede revisar el total y corregir los datos antes de presionar «Pagar ahora».
+
+#### RF-10. Registro y confirmación del pedido
+
+El sistema deberá permitir al cliente autenticado confirmar la compra desde el checkout. El pedido deberá registrar un identificador único, negocio, cliente, fecha, productos, cantidades, precios aplicados, total y datos de facturación y entrega. Inicialmente quedará pendiente de pago. Los datos históricos no cambiarán si el catálogo se modifica posteriormente.
+
+**Criterio de aceptación:** confirmar una compra válida genera un único pedido con su información completa y total calculado en el servidor. Repetir la misma solicitud no genera otro pedido.
+
+### 5.5. Pagos simulados
+
+#### RF-11. Procesamiento del pago simulado con tarjeta
+
+El sistema deberá proporcionar un simulador interno de pagos, sin conexión bancaria ni dinero real, con tarjetas de prueba previamente definidas y saldos ficticios. Deberá validar el número ficticio, titular, vencimiento, código de seguridad de prueba y saldo suficiente, según el total calculado en el servidor. Solo se admitirán tarjetas expresamente habilitadas para pruebas; no se aceptarán tarjetas reales ni números arbitrarios. Las tarjetas de prueba se proporcionarán mediante datos iniciales de demostración, sin un módulo de gestión de tarjetas para usuarios.
+
+**Criterio de aceptación:** una tarjeta de prueba válida con saldo suficiente permite aprobar una operación; una tarjeta desconocida, vencida, con código incorrecto o saldo insuficiente produce un rechazo comprensible sin descontar saldo ni habilitar el pedido.
+
+#### RF-12. Verificación, registro y resultado de la compra
+
+El sistema deberá verificar y registrar el resultado del simulador en el servidor, con referencia, pedido, tenant, importe, fecha y estado. La aprobación deberá descontar el saldo ficticio una sola vez y habilitar el pedido como Recibido. La confirmación, el descuento y la actualización del pedido deberán mantenerse consistentes aun ante solicitudes simultáneas o repetidas.
+
+Tras una aprobación, se mostrará una pantalla de «Compra exitosa» o «Pago exitoso» con número de pedido, resumen, total y estado inicial, y acceso al seguimiento. El carrito se vaciará solo cuando se confirme la compra. Si falla el pago, se informará al cliente y podrá volver a intentar el pago del mismo pedido, sin generar un segundo cobro aprobado. No se emitirán facturas ni documentos fiscales.
+
+**Criterio de aceptación:** un pago válido produce una única aprobación y un único descuento del saldo ficticio; un rechazo no habilita la atención. Refrescar la confirmación o repetir la solicitud no duplica pedidos ni cobros.
+
+### 5.6. Atención y seguimiento de pedidos
+
+#### RF-13. Gestión de pedidos por negocio
+
+El administrador y el trabajador deberán poder consultar los pedidos pagados de su negocio, su detalle de productos, cantidades y datos necesarios para la entrega, y actualizar el estado conforme al flujo de la sección 9. El trabajador no tendrá acceso a datos fiscales que no necesite ni podrá modificar el pago. Los cambios de estado deberán registrar fecha, usuario y pedido.
+
+El administrador podrá cancelar pedidos pagados aún no entregados cuando no sea posible atenderlos, registrando el motivo y efectuando la devolución del saldo ficticio mediante el simulador. La devolución deberá realizarse una sola vez y conservar los registros. Las condiciones exactas de cancelación se detallarán antes de implementar esta excepción (PV-02).
+
+**Criterio de aceptación:** el personal autorizado puede avanzar un pedido pagado hasta su entrega; las transiciones inválidas, los pedidos ajenos y los pedidos sin pago confirmado se rechazan. Una cancelación autorizada devuelve el saldo ficticio una sola vez y deja trazabilidad.
+
+#### RF-14. Consulta y seguimiento de pedidos del cliente
+
+El cliente deberá poder consultar el historial de sus propios pedidos dentro del negocio, incluyendo número, fecha, productos, total, estado de pago y estado de atención. El estado actualizado deberá reflejarse al consultar nuevamente el pedido. No se requiere rastreo GPS ni tiempo real.
+
+**Criterio de aceptación:** al actualizar un trabajador el estado de un pedido, su cliente puede consultarlo; otros clientes o tenants no pueden acceder a él.
+
+## 6. Requerimientos no funcionales (RNF)
+
+Las condiciones de seguridad son obligatorias desde el inicio. Las metas de rendimiento y recuperación son propuestas de validación, no resultados comprobados.
+
+| Código | Requerimiento | Descripción y criterio de verificación |
+| --- | --- | --- |
+| RNF-01 | Seguridad de acceso | Almacenar contraseñas mediante hash seguro, proteger sesiones y cookies, usar HTTPS en producción, limitar intentos de autenticación y recuperación, y comprobar permisos en el servidor. Verificar cierre de sesión, accesos sin permiso y bloqueo de cuentas desactivadas. |
+| RNF-02 | Aislamiento multitenant | Restringir consultas, autenticación, recuperación de contraseña, archivos privados, carritos y operaciones al tenant válido. No confiar en identificadores enviados por el navegador. Probar lectura y escritura cruzada, sesiones y correos iguales en al menos dos negocios, incluyendo solicitudes sin contexto de tenant. |
+| RNF-03 | Privacidad y seguridad de pagos | Recopilar solo información necesaria; restringir datos personales, fiscales y de entrega según el rol. Aceptar exclusivamente tarjetas ficticias identificadas como pruebas. No almacenar ni registrar números completos, CVV o credenciales bancarias reales; evitar guardar el número completo o CVV de prueba en pedidos, pagos, registros técnicos o sesiones. Los datos de validación de fixtures de prueba deberán mantenerse protegidos; registrar solo referencias y datos enmascarados cuando se necesiten. Verificar que entradas sensibles no se filtren a logs ni respuestas. |
+| RNF-04 | Integridad y consistencia | Validar cantidades, precios, importes y asociaciones en el servidor; usar precisión decimal, restricciones de integridad y transacciones para operaciones críticas. Evitar pedidos, descuentos de saldo y devoluciones duplicados, incluso ante concurrencia. Verificar con solicitudes repetidas, simultáneas y fallos parciales. |
+| RNF-05 | Usabilidad y accesibilidad básica | Interfaces en español, navegación clara, botones identificables, formularios etiquetados, mensajes comprensibles y diseño adaptable a móviles y computadoras. Verificar los flujos de compra y atención con teclado y pantallas de ambos tipos. |
+| RNF-06 | Rendimiento | Como meta inicial, el percentil 95 del tiempo de respuesta del servidor será de hasta 2 segundos en operaciones habituales de catálogo, carrito y consultas de pedidos, bajo una carga de prueba acordada. Validar mediante pruebas de carga con datos representativos. |
+| RNF-07 | Respaldo y recuperación | Realizar respaldos periódicos protegidos de los datos y archivos necesarios. Se propone un respaldo diario y una prueba de restauración antes del despliegue. Acordar retención y objetivos de recuperación (PV-04). |
+| RNF-08 | Compatibilidad | Los flujos principales deberán funcionar en navegadores modernos de escritorio y móvil, sin instalaciones adicionales. Verificar en versiones estables acordadas de Chrome, Firefox, Edge y Safari. |
+| RNF-09 | Mantenibilidad | Organizar el código por responsabilidades y documentar instalación, configuración y despliegue. Mantener pruebas automatizadas de autenticación, aislamiento, carrito, pagos y estados. Verificar que una instalación pueda reproducirse con la documentación. |
+| RNF-10 | Capacidad de crecimiento | Permitir incorporar negocios sin desplegar una aplicación independiente ni modificar el código fuente por tenant. Verificar el alta de un negocio adicional sin afectar los existentes. |
+| RNF-11 | Seguridad de entradas y aplicación | Validar entradas y archivos en el servidor, proteger contra CSRF, XSS e inyección SQL, limitar formatos y tamaños de imágenes y mantener secretos fuera del repositorio. Probar archivos inválidos, solicitudes manipuladas y acceso a rutas no autorizadas. |
+| RNF-12 | Trazabilidad y verificación de pagos | Registrar acciones relevantes de usuarios, cambios de estado, resultados de pago y devoluciones con tenant, fecha, responsable o referencia interna, sin datos sensibles. El navegador no podrá decidir que un pago fue aprobado. Verificar rechazo de resultados manipulados y consistencia del historial. |
+
+## 7. Reglas de negocio
+
+| Código | Regla |
+| --- | --- |
+| RN-01 | Todas las compras se realizan en línea por clientes autenticados. |
+| RN-02 | Cada cuenta pertenece a un negocio; el correo es único dentro de ese negocio. |
+| RN-03 | Cada carrito, pedido y pago corresponde a un único negocio. |
+| RN-04 | Solo se compran productos activos, disponibles y pertenecientes al negocio actual. |
+| RN-05 | El servidor calcula y conserva los precios e importes originales del pedido; la moneda es USD y el envío es gratuito. |
+| RN-06 | Solo una aprobación válida del simulador habilita el pedido para atención. No se efectúan cobros reales. |
+| RN-07 | El estado del pago y el estado de atención son independientes. El personal no puede marcar un pago como aprobado manualmente. |
+| RN-08 | Los datos obligatorios de facturación y entrega se registran antes de procesar el pago. |
+| RN-09 | Cada pedido puede tener como máximo un cobro simulado aprobado; reintentos y devoluciones no deben duplicar operaciones. |
+| RN-10 | El administrador gestiona solo su negocio; el trabajador atiende pedidos pagados sin administrar usuarios, catálogo ni pagos. |
+| RN-11 | El cliente solo consulta sus propios pedidos del negocio donde está autenticado. |
+| RN-12 | La cancelación de un pedido pagado no entregado corresponde al administrador y exige registrar la devolución ficticia cuando proceda. El historial se conserva. |
+
+## 8. Decisiones pendientes de validación
+
+No representan funcionalidades adicionales aprobadas. Resolver antes de implementar los procesos afectados.
+
+| Código | Tema | Pendiente | Relación |
+| --- | --- | --- | --- |
+| PV-01 | Checkout | Precisar tipos de documento admitidos, reglas de validación de los campos, y ciudades o cobertura de entrega. El envío gratuito, la dirección y el registro de datos ya están definidos. | RF-09, RF-10 |
+| PV-02 | Cancelaciones | Precisar hasta qué estado se admite la cancelación, motivos y manejo de excepciones de devolución. La responsabilidad del administrador y la devolución simulada ya están definidas. | RF-12, RF-13 |
+| PV-03 | Simulador | Definir tarjetas ficticias, saldos, ámbito de los saldos, vigencia y política de reintentos/expiración de pedidos pendientes. No se requiere elegir una pasarela externa para esta versión. | RF-11, RF-12 |
+| PV-04 | Operación | Validar carga esperada, infraestructura, retención de datos, respaldos y objetivos de recuperación. | RNF-03, RNF-06, RNF-07, RNF-08 |
+
+Cualquier integración futura con un proveedor de pagos real o Sandbox requerirá una decisión nueva y validación de seguridad, recepción de fondos y obligaciones fiscales antes de operar comercialmente.
+
+## 9. Flujo general y estados
+
+1. El visitante accede al subdominio de un negocio y explora su catálogo.
+2. Agrega productos y continúa navegando; cuando termina, abre el carrito.
+3. Revisa productos, cantidades y total, y continúa al pago. Si no tiene sesión, se registra o inicia sesión en ese negocio.
+4. En el checkout completa los datos de facturación y entrega, revisa el resumen e ingresa los datos de una tarjeta ficticia.
+5. Presiona «Pagar ahora»; el servidor valida la compra, registra el pedido pendiente y procesa el pago simulado.
+6. Si se aprueba, se descuenta el saldo ficticio y se muestra la confirmación de compra exitosa; el pedido queda Recibido. Si falla, se informa el resultado y se conserva la posibilidad de reintento sin cobro duplicado.
+7. El trabajador o administrador consulta el pedido pagado y actualiza su estado hasta la entrega.
+8. El cliente consulta el estado y el historial de sus pedidos.
+
+### 9.1. Estados de atención
+
+| Estado | Significado | Transición normal |
+| --- | --- | --- |
+| Recibido | Pago simulado aprobado; pedido habilitado para atención. | En preparación |
+| En preparación | El negocio prepara los alimentos. | En camino |
+| En camino | El pedido salió hacia su destino. | Entregado |
+| Entregado | El pedido llegó al cliente. | Ninguna |
+| Cancelado | Excepción administrativa con motivo y devolución cuando corresponda. | Ninguna |
+
+El flujo normal es `Recibido → En preparación → En camino → Entregado`. La cancelación es excepcional y se rige por PV-02. Un pedido pendiente o con pago fallido no entra en el flujo operativo.
+
+### 9.2. Estados del pago
+
+| Estado | Significado |
+| --- | --- |
+| Pendiente | No existe aprobación del simulador. |
+| Pagado | El simulador confirmó el cobro ficticio. |
+| Fallido | El intento fue rechazado; puede reintentarse según la política definida. |
+| Reembolsado | El saldo ficticio previamente descontado fue devuelto. |
+
+Los estados de pago no pueden modificarse mediante los controles de atención del pedido.
+
+## 10. Criterios generales de aceptación
+
+- Registrar dos negocios por subdominio y verificar aislamiento de cuentas, catálogo y operaciones.
+- Registrar el mismo correo en dos negocios y demostrar autenticación y recuperación independientes.
+- Administrar categorías, productos y cuentas de trabajadores con permisos correctos.
+- Explorar el catálogo, agregar varios productos, revisar el carrito y completar el checkout con los datos de facturación y entrega.
+- Probar pagos ficticios aprobados y rechazados, saldo insuficiente, vencimiento, duplicados y concurrencia; verificar confirmación de compra y ausencia de cobros reales.
+- Atender un pedido desde Recibido hasta Entregado y consultar su estado con la cuenta del cliente propietario.
+- Comprobar la cancelación administrativa y devolución ficticia sin duplicados, conforme a la política validada.
+- Verificar los RNF, especialmente seguridad, aislamiento, privacidad e integridad.
+- Completar todo el flujo sin módulos de caja, reportes, promociones ni facturación electrónica.
+
+## 11. Resumen y control del alcance
+
+| Tipo | Cantidad |
+| --- | ---: |
+| Requerimientos funcionales vigentes | 16 |
+| Requerimientos no funcionales | 12 |
+| Reglas de negocio | 12 |
+| Decisiones pendientes de validación | 4 |
+
+Se mantienen RF-01 a RF-14, RF-16 y RF-17. RF-15 (reportes/consulta de ventas) y RF-18 (promociones) quedan retirados, sin reutilizar sus identificadores. La versión 3.0 sustituye la versión 2.0. El alcance se centra en catálogo, carrito, checkout, pago simulado y atención de pedidos, con seguridad y aislamiento multitenant como condiciones transversales.

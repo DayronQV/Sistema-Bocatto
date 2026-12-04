@@ -1,0 +1,1 @@
+// JavaScript propio de BOCATTO.

@@ -1,0 +1,370 @@
+# Arquitectura de software — BOCATTO
+
+**Referencias:** `Requerimientos/REQUIREMENTS.md` v3.0,
+`DECISIONS.md` v1.0 y `IMPLEMENTATION_PLAN.md` v1.0.
+Esta arquitectura describe la solución prevista; no acredita
+funcionalidades implementadas ni pruebas ejecutadas.
+
+## 1. Descripción general
+
+BOCATTO es un sistema web multitenant de gestión de ventas
+y pedidos en línea de comida rápida.
+
+El sistema permitirá que diferentes negocios utilicen una
+misma plataforma, manteniendo sus datos y operaciones
+de manera independiente.
+
+La arquitectura estará orientada a la simplicidad,
+seguridad, mantenibilidad y crecimiento del sistema,
+evitando la incorporación de tecnologías y patrones
+innecesarios.
+
+## 2. Stack tecnológico
+
+| Componente | Tecnología |
+|---|---|
+| Backend | Laravel |
+| Lenguaje de programación | PHP |
+| Base de datos | PostgreSQL |
+| ORM | Eloquent |
+| Motor de plantillas | Blade |
+| Framework CSS | Tailwind CSS |
+| Componentes dinámicos | Livewire |
+| Interactividad del cliente | Alpine.js |
+| Autenticación inicial | Laravel Breeze |
+| Compilación de recursos | Vite |
+| Gestor de dependencias PHP | Composer |
+| Gestor de dependencias frontend | NPM |
+| Control de versiones | Git |
+| Repositorio | GitHub |
+
+Las versiones de las tecnologías deberán definirse
+al inicializar el proyecto, garantizando su compatibilidad.
+
+## 3. Arquitectura de la aplicación
+
+BOCATTO utilizará una arquitectura monolítica basada
+en el patrón Modelo-Vista-Controlador (MVC), siguiendo
+las convenciones y buenas prácticas de Laravel.
+
+El frontend y el backend estarán integrados dentro
+de un mismo proyecto.
+
+No se utilizarán microservicios ni aplicaciones
+frontend independientes.
+
+### 3.1. Modelo
+
+Los modelos de Eloquent serán responsables de representar
+las entidades del sistema, gestionar sus relaciones
+y facilitar el acceso a la base de datos PostgreSQL.
+
+### 3.2. Vista
+
+Las interfaces del sistema se desarrollarán utilizando
+Blade y Tailwind CSS.
+
+Livewire se utilizará para los componentes que requieran
+comunicación dinámica con el servidor.
+
+Alpine.js se utilizará para manejar interacciones locales
+en el navegador cuando sea necesario.
+
+### 3.3. Controlador
+
+Los controladores serán responsables de recibir las
+solicitudes HTTP, coordinar las operaciones del sistema
+y devolver las respuestas correspondientes.
+
+La lógica de negocio compleja podrá separarse en servicios
+cuando sea necesario, evitando sobrecargar los controladores.
+
+## 4. Arquitectura Multitenant
+
+BOCATTO utilizará una arquitectura Multitenant que permitirá
+gestionar diferentes negocios dentro de una misma aplicación.
+
+Cada negocio será considerado un tenant independiente.
+
+Como estrategia inicial, se propone utilizar:
+
+- Una única aplicación Laravel.
+- Una base de datos PostgreSQL compartida.
+- Identificación de los registros asociados a cada negocio
+  mediante tenant_id.
+- Middlewares para identificar y validar el contexto
+  del tenant.
+- Consultas Eloquent restringidas al tenant correspondiente.
+- Policies para controlar el acceso a los recursos.
+
+El sistema deberá garantizar que ningún administrador
+pueda consultar o modificar información perteneciente
+a otro negocio sin autorización.
+
+El aislamiento de datos deberá aplicarse en el servidor
+y no depender únicamente de la interfaz de usuario.
+
+Cada negocio se identificará mediante un subdominio basado
+en un slug único. El dominio central permitirá registrar
+el negocio y su administrador inicial en una transacción;
+no habilitará operaciones privadas de los tenants ni un
+panel de superadministrador.
+
+Las cuentas serán independientes por negocio. El correo
+normalizado será único dentro de cada tenant y podrá
+repetirse en otros negocios. El registro, la autenticación,
+la recuperación de acceso y las sesiones deberán respetar
+esa separación.
+
+Los roles autenticados serán administrador, trabajador
+y cliente. El administrador gestionará catálogo, trabajadores
+y pedidos; el trabajador solo consultará y atenderá pedidos
+pagados; el cliente solo podrá comprar y consultar sus
+propios datos y pedidos. El catálogo será público, pero
+el checkout requerirá una cuenta activa del negocio.
+
+El contexto del tenant deberá validarse y limpiarse en cada
+solicitud o proceso que lo utilice, incluidas las solicitudes
+de Livewire. No se admitirán operaciones comerciales sin
+tenant válido ni se aceptará libremente el tenant_id enviado
+por el navegador. La pertenencia y los permisos se comprobarán
+en el servidor para todos los roles.
+
+## 5. Organización del código
+
+Se respetará la estructura convencional de Laravel,
+organizando el código según sus responsabilidades.
+
+- Models: entidades y relaciones de la base de datos.
+- Controllers: gestión de solicitudes HTTP.
+- Middleware: autenticación y contexto multitenant.
+- Requests: validación de datos.
+- Policies: autorización de operaciones.
+- Services: lógica de negocio que requiera separación.
+- Livewire: componentes dinámicos.
+- Views: interfaces y componentes Blade.
+- Migrations: estructura de la base de datos.
+- Seeders: datos iniciales y de prueba.
+- Factories: generación de datos para pruebas.
+- Tests: pruebas automatizadas.
+
+Solo se crearán directorios y clases cuando exista
+una necesidad real dentro del proyecto.
+
+## 6. Estructura general propuesta
+
+BOCATTO/
+├── app/
+│   ├── Http/
+│   │   ├── Controllers/
+│   │   ├── Middleware/
+│   │   └── Requests/
+│   ├── Livewire/
+│   ├── Models/
+│   ├── Policies/
+│   ├── Providers/
+│   └── Services/
+├── database/
+│   ├── factories/
+│   ├── migrations/
+│   └── seeders/
+├── resources/
+│   ├── css/
+│   ├── js/
+│   └── views/
+├── routes/
+├── config/
+├── public/
+├── storage/
+├── tests/
+│   ├── Feature/
+│   └── Unit/
+├── docs/
+├── AGENTS.md
+├── README.md
+└── .env.example
+
+Esta estructura es orientativa y deberá ajustarse
+conforme avance la implementación.
+
+## 7. Base de datos
+
+Se utilizará PostgreSQL como sistema gestor de base
+de datos relacional.
+
+La gestión de la base de datos se realizará mediante
+las migraciones y el ORM Eloquent de Laravel.
+
+Se deberán aplicar:
+
+- Claves primarias y foráneas.
+- Restricciones de integridad.
+- Relaciones entre entidades.
+- Índices según las necesidades de consulta.
+- Transacciones para operaciones críticas.
+- Tipos de datos adecuados para importes monetarios.
+- Aislamiento de información entre tenants.
+
+El diseño detallado de las tablas, atributos y relaciones
+se documentará en DATABASE.md.
+
+## 8. Seguridad
+
+La seguridad deberá mantenerse durante todas las fases
+del desarrollo.
+
+Se utilizarán los mecanismos de seguridad de Laravel
+y se deberán considerar los siguientes aspectos:
+
+- Autenticación y autorización de usuarios.
+- Almacenamiento seguro de contraseñas mediante hash.
+- Protección contra CSRF, XSS e inyección SQL.
+- Validación de datos en el servidor.
+- Protección de rutas mediante middlewares.
+- Control de acceso mediante policies.
+- Aislamiento de datos entre tenants.
+- Protección de datos personales y de facturación.
+- Uso de variables de entorno para credenciales.
+- Uso de HTTPS en producción.
+
+Los importes de pedidos y pagos deberán calcularse
+y verificarse en el servidor.
+
+Solo se admitirán tarjetas ficticias expresamente habilitadas
+para demostración. Los datos de validación de prueba deberán
+permanecer protegidos. No se guardarán números completos ni
+CVV en pedidos, pagos, logs, sesiones o respuestas de error;
+se conservarán referencias internas y datos enmascarados
+cuando sean necesarios. No se admitirán datos bancarios reales.
+
+## 9. Pagos simulados y flujo del pedido
+
+La primera versión utilizará un simulador interno de pagos
+con tarjetas ficticias predefinidas y saldos de prueba.
+No se integrarán proveedores externos ni se efectuarán
+cobros con dinero real (DEC-10, RF-11 y RF-12).
+
+El simulador se separará de las vistas y controladores
+mediante un servicio cuando corresponda. Validará en el
+servidor la tarjeta de prueba, titular, vencimiento, CVV
+ficticio y saldo disponible, utilizando el total calculado
+por la aplicación. Los datos de prueba se provisionarán
+mediante seeders o fixtures, sin un panel de tarjetas.
+
+El flujo será: catálogo público → carrito → autenticación
+del cliente → checkout → pago simulado → confirmación
+de compra → atención y seguimiento del pedido.
+
+Cada carrito y pedido pertenecerá a un único negocio.
+La selección del visitante se conservará al autenticarse
+en ese negocio. Antes de confirmar, el servidor comprobará
+precios y disponibilidad y solicitará una nueva confirmación
+si han cambiado. El checkout recogerá datos de facturación
+y entrega, además del formulario de tarjeta ficticia.
+La entrega será exclusivamente a domicilio y gratuita;
+no se emitirán facturas electrónicas ni fiscales.
+
+El pedido se registrará inicialmente pendiente de pago,
+con productos, cantidades, precios y datos históricos que
+no cambiarán al modificar el catálogo. Una aprobación
+descontará el saldo ficticio una sola vez, marcará el pago
+como Pagado y habilitará el pedido como Recibido. Solo
+entonces se vaciará el carrito y se mostrará la confirmación
+con el número, resumen, total y acceso al seguimiento.
+Un rechazo permitirá reintentar el pago del mismo pedido
+según la política acordada, sin habilitar su atención.
+
+Las operaciones críticas utilizarán transacciones,
+restricciones de integridad y control de concurrencia
+para evitar pedidos, cobros o devoluciones duplicados,
+incluso ante solicitudes repetidas o simultáneas.
+Se registrarán referencias, tenant, pedido, importe,
+fecha y resultado, sin datos sensibles de tarjeta.
+
+Los estados de pago y atención se mantendrán separados.
+El administrador y el trabajador podrán avanzar pedidos
+pagados por Recibido → En preparación → En camino → Entregado,
+registrando fecha y usuario. El cliente consultará el estado
+de sus propios pedidos, sin exigir GPS ni tiempo real.
+El trabajador accederá solo a los datos necesarios para
+la atención y entrega, sin modificar pagos ni acceder a
+datos fiscales innecesarios.
+
+La cancelación excepcional corresponderá al administrador
+y devolverá el saldo ficticio una sola vez, conservando
+motivo e historial, sin un módulo independiente de devoluciones.
+Antes de implementarla se resolverá PV-02. Los fixtures,
+saldos, ámbito, vigencia, reintentos y expiración de pedidos
+pendientes se definirán conforme a PV-03.
+
+## 10. Pruebas
+
+El sistema contará con pruebas unitarias y funcionales
+para verificar los procesos esenciales.
+
+Se priorizarán las pruebas de:
+
+- Autenticación y autorización.
+- Aislamiento multitenant.
+- Gestión de productos y categorías.
+- Procesamiento de pedidos.
+- Cálculo de importes.
+- Verificación de pagos.
+- Integridad de las operaciones.
+- Cuentas con el mismo correo en negocios distintos,
+  recuperación de acceso y bloqueo de cuentas desactivadas.
+- Conservación del carrito al autenticarse y rechazo
+  de precios manipulados o productos de otro negocio.
+- Aprobación y rechazo de tarjetas ficticias, concurrencia,
+  reintentos y ausencia de datos sensibles en registros.
+- Transiciones de atención válidas, prohibición de atender
+  pedidos sin pago y devolución ficticia una sola vez.
+
+Las pruebas de integración con PostgreSQL deberán
+verificar las restricciones y el aislamiento de datos.
+
+## 11. Principios de desarrollo
+
+- Mantener una arquitectura sencilla y organizada.
+- Respetar las convenciones de Laravel.
+- Aplicar separación de responsabilidades.
+- Evitar la duplicación de código.
+- Reutilizar componentes cuando sea conveniente.
+- Priorizar la legibilidad y mantenibilidad.
+- Evitar dependencias innecesarias.
+- No implementar funcionalidades fuera del alcance.
+- Evitar la sobreingeniería.
+
+## 12. Restricciones arquitectónicas
+
+- El sistema funcionará exclusivamente en línea.
+- No se implementarán ventas presenciales ni puntos de venta.
+- No se integrarán pasarelas externas ni cobros reales.
+- No se implementarán promociones, descuentos, reportes,
+  estadísticas de ventas, caja, inventario cuantitativo,
+  insumos, recetas, proveedores, nómina ni contabilidad.
+- No se emitirán facturas electrónicas ni fiscales.
+- No habrá retiro en local, cargos de envío, gestión
+  de repartidores, rutas, GPS ni personalización avanzada
+  de alimentos.
+- No se desarrollarán aplicaciones móviles nativas.
+- No se utilizarán microservicios.
+- No se utilizarán React, Vue ni Angular.
+- No se desarrollará un frontend independiente.
+- No se incorporarán patrones arquitectónicos complejos
+  sin una necesidad justificada.
+- Las decisiones pendientes de negocio no deberán
+  asumirse como definitivas.
+
+## 13. Documentación relacionada
+
+- Requerimientos/REQUIREMENTS.md: requerimientos del sistema.
+- DECISIONS.md: decisiones aprobadas del proyecto.
+- DATABASE.md: diseño de la base de datos.
+- IMPLEMENTATION_PLAN.md: fases de implementación.
+- CHECKLIST.md: seguimiento del desarrollo.
+- PROJECT_MAP.md: estructura real del código.
+- AGENTS.md: instrucciones para los agentes de IA.
+
+La arquitectura deberá mantenerse alineada con los
+requerimientos y las decisiones aprobadas del proyecto.
