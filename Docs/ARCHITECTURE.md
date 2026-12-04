@@ -33,7 +33,7 @@ innecesarios.
 | Comunicación Laravel–React | API REST con respuestas JSON y Fetch |
 | Documento HTML inicial | frontend/index.html |
 | Framework CSS | Tailwind CSS |
-| Seguridad de acceso | Autenticación y autorización de la API, desarrolladas en F03 |
+| Seguridad de acceso | Sesiones Laravel por host, CSRF, middleware de cuenta/rol y policies |
 | Compilación de recursos | Vite |
 | Gestor de dependencias PHP | Composer |
 | Gestor de dependencias frontend | NPM |
@@ -70,9 +70,23 @@ en `frontend/src/pages`. `frontend/index.html` y
 se centralizan inicialmente en `frontend/src/services/api.js`.
 Las interacciones locales se gestionan con React.
 
-La autenticación se desarrolla en F03 sobre la base multitenant.
-Su configuración por dominio y el mecanismo de recuperación de
-acceso se especifican conforme a PT-02 antes de esa fase.
+La API utiliza el guard de sesión de Laravel. Las cookies son HttpOnly,
+SameSite=Lax y exclusivas del host; en producción se usa HTTPS y Secure.
+React consulta un token CSRF de la sesión antes de cada escritura y lo
+envía en `X-CSRF-TOKEN`. No se guardan tokens de acceso en localStorage
+ni se habilita CORS para otros orígenes. Mantener sesión utiliza una cookie
+recordatoria de 30 días.
+
+El tenant se resuelve antes de cookies, sesión y resolución de modelos.
+Los middleware comprueban cuenta activa, tenant, versión de acceso y rol;
+`UserPolicy` restringe los recursos administrables. Cambiar el estado o
+restablecer una contraseña incrementa `users.auth_version` y rota el token
+recordatorio. Las sesiones anteriores se rechazan incluso tras reactivar
+la cuenta. Al cambiar la contraseña propia se conserva la sesión actual.
+
+Solo el administrador restablece contraseñas de trabajadores y clientes
+de su negocio, confirmando su propia contraseña y verificando identidad
+por un canal externo. No existe recuperación pública ni envío de correos.
 
 En desarrollo, React se sirve en el puerto 5173 y Laravel en el
 8000. El proxy de Vite reenvía `/api` a Laravel, conservando el
@@ -147,7 +161,7 @@ tenants ni un panel de superadministrador.
 Las cuentas serán independientes por negocio. El correo
 normalizado será único dentro de cada tenant y podrá
 repetirse en otros negocios. El registro, la autenticación,
-la recuperación de acceso y las sesiones deberán respetar
+el restablecimiento administrativo y las sesiones deberán respetar
 esa separación.
 
 Los roles autenticados serán administrador, trabajador
@@ -356,7 +370,7 @@ Se priorizarán las pruebas de:
 - Verificación de pagos.
 - Integridad de las operaciones.
 - Cuentas con el mismo correo en negocios distintos,
-  recuperación de acceso y bloqueo de cuentas desactivadas.
+  restablecimiento administrativo y bloqueo de cuentas desactivadas.
 - Conservación del carrito al autenticarse y rechazo
   de precios manipulados o productos de otro negocio.
 - Aprobación y rechazo de tarjetas ficticias, concurrencia,
@@ -391,8 +405,8 @@ verificar las restricciones y el aislamiento de datos.
 - No se implementarán notificaciones automáticas por correo, SMS,
   push ni centro de notificaciones. Tampoco jobs o colas para esos
   procesos excluidos. La confirmación y el seguimiento se consultan
-  en pantalla. La recuperación de acceso deberá definir en F03 un
-  mecanismo compatible, sin asumir correos automáticos.
+  en pantalla. El restablecimiento de contraseñas corresponde únicamente
+  al administrador del negocio, sin recuperación pública.
 - La disponibilidad de productos será manual, sin conteo de stock,
   movimientos de inventario ni reservas o descuentos de existencias.
 - No habrá retiro en local, cargos de envío, gestión

@@ -13,7 +13,8 @@ React consulta la API mediante HTTP y JSON usando Fetch.
 La página inicial consulta el estado de la API. El endpoint público del negocio
 identifica su subdominio mediante middleware. Los negocios y sus administradores
 iniciales se definen en seeders y se cargan sin preguntas. Las consultas de usuarios
-se restringen al negocio actual. La autenticación y los permisos se implementan en F03.
+se restringen al negocio actual. La autenticación, los roles y la administración
+de trabajadores están implementados mediante la API y formularios React.
 
 ## Ejecutar el proyecto ya preparado
 
@@ -67,13 +68,17 @@ dentro de Docker, conservando el host solicitado. El navegador consulta
 Compose ya define el destino interno del proxy; no hace falta crear ese archivo
 para el entorno Docker. Las variables `VITE_*` son públicas: no contienen secretos.
 
-La API pública actual no requiere cookies ni tokens. El mecanismo de
-autenticación, CSRF y configuración de dominios se definirá en F03.
+La API pública no requiere autenticación. Las rutas privadas utilizan sesiones
+de Laravel y cookies HttpOnly limitadas al host, con SameSite=Lax. Antes de
+escribir, React consulta `GET /api/auth/csrf` y envía el token de la sesión en
+`X-CSRF-TOKEN`. No se utilizan JWT ni credenciales en localStorage. El proxy
+mantiene frontend y API en el mismo origen; en producción se conserva esta
+organización con HTTPS y cookies Secure. CORS no permite otros orígenes.
 
 ## Archivos principales
 
 - `backend/routes/api.php`: estado público y registro del grupo de rutas de negocio.
-- `backend/routes/tenant.php`: `GET /api/tenant`, solo con un negocio válido.
+- `backend/routes/tenant.php`: información del negocio, autenticación y gestión de trabajadores.
 - `backend/bootstrap/app.php`: registro de rutas API, middleware y errores JSON.
 - `backend/app/Http/Middleware/ResolveTenant.php`: identifica y valida el negocio por subdominio.
 - `backend/app/Tenancy/TenantContext.php`: conserva y restaura el negocio actual.
@@ -81,8 +86,13 @@ autenticación, CSRF y configuración de dominios se definirá en F03.
 - `backend/app/Models/Concerns/BelongsToTenant.php`: protege la pertenencia de los modelos comerciales.
 - `backend/database/seeders/TenantSeeder.php`: datos iniciales de negocios y administradores.
 - `backend/database/seeders/DatabaseSeeder.php`: ejecuta la carga de los seeders.
+- `backend/app/Http/Controllers/AuthController.php`: sesión, registro y contraseña propia.
+- `backend/app/Http/Controllers/WorkerController.php`: administración de trabajadores.
+- `backend/app/Http/Controllers/AdminPasswordController.php`: restablecimiento administrativo.
+- `backend/app/Policies/UserPolicy.php`: permisos sobre cuentas del negocio.
 - `frontend/index.html`: documento de entrada de React.
 - `frontend/src/app.jsx`: arranque de React.
+- `frontend/src/PlatformApp.jsx`: negocio, sesión y navegación según el rol.
 - `frontend/src/pages/Home.jsx`: página inicial y consulta de estado.
 - `frontend/src/services/api.js`: acceso HTTP a la API.
 - `frontend/src/styles/app.css`: Tailwind.
@@ -121,8 +131,37 @@ Detener la vista previa con Ctrl+C y volver a iniciar el desarrollo con
 En producción se debe servir `frontend/dist/` con un servidor web y reenviar
 `/api` a Laravel, o definir un dominio de API y CORS según el despliegue.
 
-F02 prepara la base multitenant y la carga inicial de negocios. El inicio de sesión,
-el registro de clientes y la recuperación corresponden a F03; no están implementados.
+## Acceso y cuentas
+
+Abrir [Login BOCATTO](http://bocatto.localhost:5173/login) o
+[Login del segundo negocio](http://otro-local.localhost:5173/login).
+El registro público en `/registro` crea únicamente clientes del negocio actual.
+Las cuentas autenticadas acceden a `/cuenta` y pueden cambiar su contraseña
+confirmando la actual. «Mantener sesión iniciada» usa una cookie de 30 días.
+
+El administrador dispone de `/admin/trabajadores` para crear, consultar, editar,
+activar y desactivar trabajadores. En `/admin/restablecer` puede restablecer
+contraseñas de trabajadores y clientes de su negocio: verifica la identidad por
+un canal externo e introduce su propia contraseña para confirmar. No permite
+restablecer otra cuenta administradora ni habilita una cuenta desactivada.
+No hay recuperación pública, correos, acceso con Google ni registro de negocios.
+
+Desactivar, reactivar o cambiar el correo de un trabajador y restablecer una
+contraseña revoca las sesiones y cookies recordatorias anteriores de esa cuenta.
+Cambiar la contraseña propia conserva solo la sesión actual. El servidor valida
+permisos y pertenencia; ocultar botones en React no sustituye esos controles.
+
+El recurso gráfico de BOCATTO se guarda en
+`frontend/public/brands/bocatto/auth-art.png`, basado en la referencia visual.
+Solo se muestra en ese negocio; los demás utilizan una presentación genérica.
+
+| Método y ruta bajo `/api` | Acceso |
+| --- | --- |
+| `GET /auth/csrf` | Sesión y token CSRF del negocio |
+| `POST /auth/login`, `POST /auth/register` | Público, con CSRF y límite de intentos |
+| `GET /auth/me`, `POST /auth/logout`, `PUT /auth/password` | Cuenta activa del negocio |
+| `GET /workers`, `POST /workers`, `GET /workers/{worker}`, `PATCH /workers/{worker}` | Administrador |
+| `POST /admin/password-resets` | Administrador, confirmando su contraseña |
 
 `GET /api/tenant` devuelve únicamente el nombre y el slug del negocio del host.
 Por ejemplo, `http://bocatto.localhost:5173/api/tenant` requiere un negocio registrado
@@ -146,8 +185,8 @@ El filtro no se puede desactivar mediante `withoutGlobalScopes()`; las escritura
 masivas sin comprobaciones, como `upsert`, no están habilitadas para estos modelos.
 El SQL directo (`DB::table`, `getQuery()` o conexiones de base de datos) queda fuera
 de las garantías de Eloquent y no debe usarse para operaciones comerciales.
-La autenticación, los roles y la propiedad de recursos se comprobarán en F03;
-las pruebas de aislamiento no exponen rutas privadas de usuarios en la API real.
+La autenticación, los roles y las policies validan también la propiedad de los
+recursos. Las pruebas verifican CSRF, cookies, sesiones simultáneas y accesos cruzados.
 
 ## Datos iniciales de negocios y administradores
 
@@ -182,8 +221,8 @@ Para preparar otros negocios se amplía la lista de datos del seeder, conservand
 la misma lógica y las tablas compartidas. El proveedor entrega a cada dueño su
 dirección de acceso y credenciales por un canal externo. No hay registro público
 de negocios, panel de superadministrador ni módulo de contratos o suscripciones.
-Los clientes se registrarán dentro de cada negocio en F03; el administrador
-gestionará las cuentas de trabajadores. El inicio de sesión pertenece a F03.
+Los clientes se registran dentro de cada negocio; el administrador gestiona
+las cuentas de trabajadores desde su interfaz.
 
 ## Configuración local
 
@@ -195,8 +234,8 @@ gestionará las cuentas de trabajadores. El inicio de sesión pertenece a F03.
 | API local | http://localhost:8000/api/status |
 
 El dominio base es `localhost`. La API resuelve los subdominios de los negocios
-registrados. La base de aislamiento corresponde a F02 y los permisos a F03;
-el frontend todavía muestra la misma página inicial en esos dominios.
+registrados. El dominio central muestra el estado de la plataforma; cada
+subdominio tiene sus formularios de acceso y páginas privadas según el rol.
 `otro-local` es un identificador de demostración, no el nombre comercial
 definitivo del segundo negocio.
 
@@ -222,9 +261,9 @@ almacenar instantes; la presentación y las reglas de calendario comercial
 utilizan la zona configurada. No se realiza una conversión automática de
 todas las respuestas por la sola existencia de este archivo.
 
-Las cookies de sesión, cuando se utilicen, tienen alcance del host
-(`SESSION_DOMAIN=null`), `HttpOnly` y `SameSite=lax`. La autenticación
-de la API y su configuración final por dominio corresponden a F03.
+Las cookies de sesión tienen alcance del host, `HttpOnly` y `SameSite=lax`.
+`backend/config/session.php` fija el dominio en `null` para evitar compartir
+sesiones entre negocios. En producción configurar `SESSION_SECURE_COOKIE=true`.
 
 Después de editar `.env`, ejecutar:
 

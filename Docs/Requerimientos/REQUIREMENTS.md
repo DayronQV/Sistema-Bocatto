@@ -22,7 +22,7 @@ Facilitar la compra en línea de comida rápida y la atención de pedidos de cad
 
 - Operación inicial con dos negocios independientes: BOCATTO y un segundo local con nombre por definir, cada uno tratado como un tenant.
 - Alta inicial de negocios y administradores mediante seeders con datos definidos en código, e identificación por subdominio.
-- Cuentas independientes por negocio, autenticación, recuperación de acceso y permisos por rol.
+- Cuentas independientes por negocio, autenticación, restablecimiento administrativo de contraseñas y permisos por rol.
 - Administración de categorías, productos, precios, imágenes y disponibilidad manual.
 - Catálogo público, carrito de compras y checkout para clientes autenticados.
 - Registro de datos de facturación y entrega a domicilio gratuita.
@@ -74,13 +74,13 @@ El sistema deberá permitir crear cuentas de clientes en el negocio correspondie
 
 **Criterio de aceptación:** el mismo correo puede registrarse en dos negocios con credenciales e historiales independientes; un registro duplicado dentro del mismo negocio se rechaza.
 
-#### RF-04. Autenticación y recuperación de acceso
+#### RF-04. Autenticación y contraseñas
 
-El sistema deberá permitir que clientes, administradores y trabajadores inicien y cierren sesión y recuperen su acceso de forma segura en el contexto de su negocio. Se exigirá autenticación antes de finalizar una compra y para acceder a funciones privadas. Las cuentas desactivadas no podrán operar.
+El sistema deberá permitir que clientes, administradores y trabajadores inicien y cierren sesión en su negocio. Una persona autenticada podrá cambiar su contraseña confirmando la actual. Se exigirá autenticación antes de finalizar una compra y para acceder a funciones privadas. Las cuentas desactivadas no podrán operar.
 
-El mecanismo de recuperación de acceso se especificará antes de F03 y funcionará sin notificaciones automáticas.
+Solo el administrador podrá restablecer las contraseñas de trabajadores y clientes de su propio negocio, después de verificar su identidad por un canal externo y confirmar su propia contraseña. No habrá formulario público de recuperación ni envío de correos. Esta operación no permite restablecer cuentas administradoras. El restablecimiento invalida las sesiones anteriores de la cuenta afectada.
 
-**Criterio de aceptación:** las credenciales y los mecanismos de recuperación de un tenant no permiten acceder ni cambiar la contraseña de una cuenta de otro tenant, incluso si ambas tienen el mismo correo.
+**Criterio de aceptación:** las credenciales y el restablecimiento administrativo de un tenant no permiten acceder ni cambiar la contraseña de una cuenta de otro tenant, incluso si ambas tienen el mismo correo. Una cuenta desactivada o con contraseña restablecida no conserva acceso mediante sesiones anteriores.
 
 #### RF-16. Administración de cuentas de trabajadores
 
@@ -263,7 +263,7 @@ Los estados de pago no pueden modificarse mediante los controles de atención de
 ## 10. Criterios generales de aceptación
 
 - Registrar BOCATTO y el segundo local como negocios independientes por subdominio y verificar aislamiento de cuentas, catálogo y operaciones.
-- Registrar el mismo correo en dos negocios y demostrar autenticación y recuperación independientes.
+- Registrar el mismo correo en dos negocios y demostrar autenticación independiente y restablecimiento administrativo limitado al negocio.
 - Administrar categorías, productos y cuentas de trabajadores con permisos correctos.
 - Explorar el catálogo, agregar varios productos, revisar el carrito y completar el checkout con los datos de facturación y entrega.
 - Probar pagos ficticios aprobados y rechazados, saldo insuficiente, vencimiento, duplicados y concurrencia; verificar confirmación de compra y ausencia de cobros reales.

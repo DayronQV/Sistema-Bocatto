@@ -15,6 +15,8 @@ Definir el alcance y los criterios de diseño de una plataforma multitenant de p
 | Cuentas | Cada cuenta pertenece a un negocio. El correo normalizado es único dentro de ese negocio y puede repetirse en otros. | RF-03, RF-04 |
 | Acceso al catálogo | El catálogo es público. El checkout y las funciones privadas requieren una cuenta activa del negocio. | RF-04, RF-07, RF-08 |
 | Roles | Administrador, trabajador y cliente. El administrador gestiona las cuentas de trabajadores de su negocio. | RF-16, RF-17 |
+| Autenticación | Sesiones Laravel, cookie HttpOnly por host y SameSite=Lax; escrituras protegidas por CSRF. React y la API comparten origen. Mantener sesión utiliza una cookie recordatoria de 30 días. | RF-04, RNF-01 |
+| Contraseñas | Cambio propio con contraseña actual. Solo el administrador restablece contraseñas de trabajadores y clientes de su negocio, confirmando su propia contraseña y verificando la identidad externamente. Sin recuperación pública ni correos. Las sesiones anteriores quedan invalidadas. | RF-04, RF-16 |
 | Catálogo | Categorías y productos con nombre, descripción, precio, imagen y disponibilidad manual. Las variedades se representan como productos independientes. | RF-05, RF-06, RF-07 |
 | Carrito | Varios productos, edición de cantidades, eliminación y consulta del total. Cada carrito pertenece a un único negocio y se conserva al autenticarse en él. | RF-08, RF-10 |
 | Entrega | Exclusivamente a domicilio y gratuita. Se solicitan celular, ciudad, dirección y referencia. El personal coordina la entrega fuera del sistema. | RF-09, RF-13 |
@@ -45,7 +47,7 @@ Definir el alcance y los criterios de diseño de una plataforma multitenant de p
 - Rechazar operaciones comerciales sin tenant válido. Establecer y limpiar el contexto en cada solicitud y proceso.
 - Obtener `tenant_id` del contexto confiable del servidor; no aceptarlo como un identificador libre del navegador.
 - Comprobar identidad, pertenencia, rol y acceso al recurso en cada operación privada.
-- Aislar autenticación, recuperación de acceso y credenciales por negocio, incluso cuando se repite un correo.
+- Aislar autenticación, restablecimiento administrativo y credenciales por negocio, incluso cuando se repite un correo.
 - Registrar los resultados de pagos mediante referencias internas y datos enmascarados. No guardar números completos o CVV en pedidos, pagos, logs, sesiones o respuestas.
 - Verificar el aislamiento mediante pruebas de lectura y escritura cruzadas y solicitudes sin contexto.
 
@@ -72,6 +74,5 @@ Los productos se marcan manualmente como disponibles o no disponibles. La confir
 | PV-03 | Simulador | Tarjetas ficticias, saldos, ámbito, vigencia, reintentos y expiración de pedidos pendientes. | RF-11, RF-12 |
 | PV-04 | Operación | Infraestructura, carga, retención, respaldos y objetivos de recuperación y rendimiento. | RNF-03, RNF-06, RNF-07, RNF-08 |
 | PT-01 | Entorno | Configuración local de subdominios, puertos y compatibilidad de dependencias. | F01, F02 |
-| PT-02 | Seguridad de acceso | Mecanismo de autenticación de la API, configuración por dominio y recuperación de acceso sin notificaciones automáticas. | RF-04, F03 |
 
 Estos detalles se especifican antes de implementar el proceso correspondiente. La secuencia y los criterios de cierre se describen en `IMPLEMENTATION_PLAN.md`.

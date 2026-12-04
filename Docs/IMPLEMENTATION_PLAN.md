@@ -6,7 +6,7 @@
 
 Desarrollar la plataforma del proyecto Sistema-Bocatto de manera incremental, siguiendo las convenciones de Laravel y la arquitectura multitenant del sistema. El escenario inicial tendrá dos negocios de comida rápida independientes: BOCATTO y un segundo local con nombre por definir. Cada uno tendrá su propio tenant; no se tratarán como sucursales de BOCATTO. Cada fase deberá producir un resultado verificable antes de continuar con la siguiente.
 
-Se utilizará Laravel y PHP en `backend/`, React con JSX en `frontend/`, PostgreSQL, Eloquent, Tailwind CSS, Node.js, NPM, Vite, Composer, Docker Compose y Git/GitHub. React consumirá una API REST de Laravel mediante HTTP y JSON. El backend será una única aplicación, con subdominios por negocio y base de datos compartida con `tenant_id`; no se divide en microservicios. La autenticación se definirá e implementará en F03, después de establecer el contexto multitenant.
+Se utilizará Laravel y PHP en `backend/`, React con JSX en `frontend/`, PostgreSQL, Eloquent, Tailwind CSS, Node.js, NPM, Vite, Composer, Docker Compose y Git/GitHub. React consumirá una API REST de Laravel mediante HTTP y JSON. El backend será una única aplicación, con subdominios por negocio y base de datos compartida con `tenant_id`; no se divide en microservicios. La autenticación utiliza sesiones por host y se implementa en F03, después de establecer el contexto multitenant.
 
 El flujo objetivo es: catálogo público → carrito → autenticación del cliente → checkout → pago simulado → confirmación de compra → atención y seguimiento del pedido.
 
@@ -67,12 +67,13 @@ Las pruebas y la seguridad se incorporarán en cada fase, no únicamente en F08.
 
 **Actividades:**
 - Implementar el registro de clientes, inicio y cierre de sesión mediante endpoints de la API REST y formularios React, respetando el tenant actual. El registro público asigna solo el rol cliente. Permitir el mismo correo en negocios diferentes, nunca duplicado dentro del mismo negocio.
-- Especificar e implementar la recuperación segura de acceso de RF-04 sin notificaciones automáticas por correo, SMS o push.
-- Especificar el mecanismo de autenticación de la API y su configuración por dominio conforme a PT-02, con CORS limitado a los orígenes necesarios y protección CSRF cuando corresponda. Implementar recuperación de contraseña, credenciales de acceso, límites de intentos y sesiones en el ámbito de cada tenant. Utilizar hash seguro de contraseñas y controles de cuentas desactivadas.
+- Implementar cambio de contraseña con confirmación de la actual. Permitir únicamente al administrador restablecer contraseñas de trabajadores y clientes de su negocio, confirmando su propia contraseña y verificando la identidad por un canal externo. No incluir recuperación pública ni notificaciones automáticas.
+- Autenticar la API mediante sesiones de Laravel y cookies HttpOnly, SameSite=Lax y limitadas al host. React y `/api` comparten origen mediante el proxy o servidor web. Proteger escrituras con CSRF, limitar intentos, almacenar contraseñas como hash y rechazar cuentas desactivadas. La opción de mantener sesión utiliza una cookie recordatoria de 30 días. No almacenar credenciales de acceso en localStorage ni habilitar CORS para otros orígenes.
+- Invalidar sesiones anteriores al restablecer contraseñas o cambiar el estado de una cuenta; al cambiar la propia contraseña, conservar únicamente la sesión actual. Mantener credenciales y sesiones independientes por tenant.
 - Implementar autorización de servidor por tenant y rol mediante middleware y policies, incluidas solicitudes de la API REST y acceso directo a recursos. Definir las rutas y páginas React básicas de cada rol.
 - Implementar creación, consulta, edición, activación y desactivación de trabajadores por el administrador, con establecimiento seguro de credenciales. Impedir escalamiento de privilegios y bloquear operaciones de sesiones desactivadas.
 
-**Criterio de cierre:** un mismo correo funciona con credenciales y recuperación independientes en dos negocios; no existen accesos cruzados ni escalamiento de roles. El administrador crea y desactiva trabajadores; estos no administran catálogo, usuarios ni pagos. La sesión anterior de una cuenta desactivada no permite operar.
+**Criterio de cierre:** un mismo correo funciona con credenciales independientes en dos negocios; el restablecimiento administrativo afecta solo a su negocio. No existen accesos cruzados ni escalamiento de roles. El administrador crea, edita y desactiva trabajadores; estos no administran catálogo, usuarios ni pagos. Desactivar una cuenta o restablecer su contraseña invalida sus sesiones anteriores. Los formularios React permiten verificar estos flujos.
 
 **RNF prioritarios:** RNF-01, RNF-02, RNF-03, RNF-09, RNF-11, RNF-12.
 
@@ -151,7 +152,7 @@ Las pruebas y la seguridad se incorporarán en cada fase, no únicamente en F08.
 **Actividades:**
 - Ejecutar pruebas unitarias, funcionales e integración con PostgreSQL, cubriendo todos los criterios de aceptación de `REQUIREMENTS.md`.
 - Probar el flujo completo con BOCATTO y el segundo local como tenants independientes, el mismo correo en ambos, administradores, trabajadores y clientes; incorporar un tercer negocio de prueba mediante sus datos iniciales, sin modificar la lógica de la aplicación.
-- Verificar autenticación, recuperación, autorización, aislamiento sin contexto y por solicitudes manipuladas a la API REST, validación de entradas, CSRF, XSS, inyección SQL, privacidad, imágenes, secretos y seguridad de sesiones. Comprobar que el simulador no admite datos bancarios reales.
+- Verificar autenticación, restablecimiento administrativo, autorización, aislamiento sin contexto y por solicitudes manipuladas a la API REST, validación de entradas, CSRF, XSS, inyección SQL, privacidad, imágenes, secretos y seguridad de sesiones. Comprobar que el simulador no admite datos bancarios reales.
 - Probar concurrencia, reintentos, fallos parciales, cambios de precios, estados inválidos y devoluciones repetidas; comprobar integridad y trazabilidad.
 - Validar experiencia de compra en español, navegación con teclado, diseño adaptable y navegadores acordados. Realizar pruebas de rendimiento con carga representativa (meta propuesta: p95 de hasta 2 segundos para operaciones habituales del servidor) y registrar resultados.
 - Configurar respaldos protegidos y ensayar restauración (frecuencia diaria propuesta); revisar la configuración de despliegue, HTTPS si corresponde y ausencia de secretos en el repositorio.
@@ -183,7 +184,7 @@ No se considerará completa una fase si sus pruebas de aislamiento o seguridad a
 | ID | Resolver antes de | Tema |
 | --- | --- | --- |
 | PT-01 | F01 / antes de F02 | Versiones compatibles, subdominios locales, cookies y puertos. |
-| PT-02 | F03 | Mecanismo de autenticación de la API, configuración por dominio y recuperación de acceso sin notificaciones automáticas. |
+| PT-02 | F03 | Sesiones Laravel con cookies por host, CSRF y mismo origen; restablecimiento exclusivo por el administrador, sin recuperación pública ni notificaciones. |
 | PV-01 | F05 | Validaciones y tipos de documento, ciudades y cobertura de entrega. |
 | PV-03 | F06 | Tarjetas ficticias, saldos, ámbito, vigencia, reintentos y expiración. |
 | PV-02 | Antes de implementar devolución en F06/F07 | Política de cancelación y excepciones de devolución. |

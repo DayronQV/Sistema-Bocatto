@@ -26,9 +26,12 @@
 
 ## F03 — Autenticación y permisos
 
-- [ ] Especificar autenticación y recuperación de acceso por negocio.
-- [ ] Implementar autenticación, roles y permisos.
-- [ ] Implementar administración de trabajadores.
+- [x] Sesiones por negocio, cookies por host y protección CSRF.
+- [x] Login, logout, registro exclusivo de clientes, cambio propio de contraseña y permisos por rol.
+- [x] Restablecimiento exclusivo por el administrador para trabajadores y clientes de su negocio, sin recuperación pública.
+- [x] Crear, consultar, editar, activar y desactivar trabajadores; revocar accesos anteriores.
+- [x] Login React basado en la referencia de BOCATTO, con recurso gráfico exclusivo y diseño adaptable.
+- [x] Pruebas PostgreSQL de autenticación, permisos, sesiones e intentos cruzados; compilación y flujos principales revisados en navegador.
 
 ## F04–F08 — Funcionalidades y validación
 

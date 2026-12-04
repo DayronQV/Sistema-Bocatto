@@ -10,14 +10,13 @@ Los siguientes puntos afectan al diseño. Las propuestas indicadas no constituye
 
 | Punto | Efecto en el modelo |
 | --- | --- |
-| **PT-02: recuperación sin notificaciones.** RF-04 exige recuperar el acceso, pero se excluyen avisos automáticos. | Especificar un procedimiento seguro antes de F03. No presuponer recuperación por correo ni preguntas de seguridad. Las tablas auxiliares dependen del mecanismo de autenticación elegido. |
 | **PV-01: documentos y cobertura.** No están definidos tipos de identificación, longitudes definitivas ni ciudades admitidas. | Almacenar documento y teléfono como texto. Las longitudes propuestas se revisan en F05; no crear catálogos territoriales ni enumeraciones documentales todavía. |
 | **PV-02: cancelación.** Falta el estado límite exacto y sus excepciones. | Conservar motivo, responsable y devolución única. No habilitar la operación hasta concretar la política; nunca cancelar un pedido entregado. |
 | **PV-03: tarjetas ficticias.** Faltan ámbito del saldo, fixtures, vencimiento, reintentos y expiración de pedidos pendientes. | La tabla `demo_cards` se propone **por tenant**, para evitar compartir saldo entre negocios. Esa parte del esquema queda condicionada a PV-03; un saldo global exigiría otro diseño. |
 | **Carritos simultáneos.** RF-08 exige conservar la selección del visitante, pero no define cómo unirla con un carrito ya existente del cliente. | Establecer la política antes de F05. No descartar ni sumar productos silenciosamente. También debe definirse cómo liberar una selección vinculada a un pedido pendiente de pago. |
 | **PV-04: operación y retención.** No existen metas definitivas de carga, conservación ni recuperación. | Dimensionar índices y respaldos con datos representativos. No programar borrados automáticos de pedidos, usuarios o pagos sin esta especificación. |
 
-Las migraciones de `tenants` y `users` definen la pertenencia al negocio y el correo único por tenant. La recuperación de acceso y las tablas auxiliares de autenticación deben respetar esa pertenencia; su adaptación se concreta en F03 conforme a PT-02.
+Las migraciones de `tenants` y `users` definen la pertenencia al negocio y el correo único por tenant. La autenticación utiliza sesiones de Laravel y cookies por host. Solo el administrador restablece contraseñas de trabajadores y clientes de su negocio, sin tokens de recuperación públicos ni una tabla comercial adicional.
 
 ## 2. Vista general
 
@@ -75,8 +74,9 @@ Validar `slug` con `^[a-z0-9]+(-[a-z0-9]+)*$` y reservar los nombres del dominio
 | `password` | `varchar(255)` | Hash de contraseña; nunca texto claro. |
 | `role` | `varchar(16)` | `admin`, `worker` o `customer`; predeterminado y alta pública: `customer`. |
 | `is_active` | `boolean` | Predeterminado `true`. Una cuenta desactivada no puede operar. |
+| `auth_version` | `integer` | Predeterminado `1`. Se incrementa para invalidar sesiones al cambiar credenciales o estado; nunca se recibe del navegador. |
 
-`UNIQUE (tenant_id, email)`, sin unicidad global de correo. Un negocio tiene muchas cuentas; cada cuenta pertenece exactamente a uno. `remember_token` y `email_verified_at` solo se conservan si el mecanismo de F03 los utiliza; no implican envío de correos.
+`UNIQUE (tenant_id, email)`, sin unicidad global de correo. Un negocio tiene muchas cuentas; cada cuenta pertenece exactamente a uno. `remember_token` permite mantener sesión y se rota al revocar accesos. `email_verified_at` se conserva como campo base de Laravel, sin verificación ni envío de correos.
 
 ### 4.3. `categories` — Organización del catálogo
 
@@ -305,7 +305,7 @@ En una cancelación elegible, comprobar administrador y PV-02, bloquear también
 | Fase | Tablas o trabajo |
 | --- | --- |
 | F02 | `tenants`; adaptar `users` con pertenencia, rol y correo único por tenant. Sembrar negocios de prueba. |
-| F03 | Autenticación y recuperación conforme a PT-02; autorización y desactivación de cuentas. |
+| F03 | `users.auth_version`; sesiones por host, autorización, desactivación y restablecimiento administrativo de contraseñas. |
 | F04 | `categories`, `products`. |
 | F05 | `carts`, `cart_items`, `orders`, `order_items`. |
 | F06 | `demo_cards`, `payment_attempts` y entrada inicial de `order_status_history`. Confirmar PV-03 antes. |
@@ -317,7 +317,7 @@ En una cancelación elegible, comprobar administrador y PV-02, bloquear también
 - Mantener PK simples. Crear FK compuestas con el Schema Builder e índices parciales/CHECK mediante SQL explícito en las migraciones cuando sea necesario.
 - Usar `timestampsTz()`, casts de importes a decimal y transacciones con `lockForUpdate()`. Los índices no sustituyen la lógica de negocio.
 - `tenant_id`, roles privilegiados, precios aplicados y estados financieros se asignan desde servicios confiables, no mediante asignación masiva de peticiones públicas.
-- `password_reset_tokens`, sesiones o tokens son soporte de autenticación, no nuevas entidades comerciales. Su adaptación depende de PT-02: las credenciales persistidas deben vincularse a la cuenta y su tenant; no usar el correo como identidad global. Las consultas y repositorios del framework también deben respetar ese ámbito.
+- `sessions` es soporte técnico de Laravel: identifica la cuenta por su ID global, mientras el proveedor Eloquent y el middleware comprueban el tenant, el estado y `auth_version` en cada acceso privado. La cookie de sesión tiene alcance del host. `password_reset_tokens` se conserva de la migración base, sin uso ni endpoints públicos. No utilizar un broker de recuperación que trate el correo como identidad global.
 - Las tablas base de caché y jobs de Laravel no representan módulos de inventario o notificaciones. No agregar colas para funcionalidades excluidas.
 - Los recursos de API para trabajadores exponen solo los detalles del pedido y la entrega necesarios, sin datos fiscales ni hashes del simulador. Registrar otras acciones relevantes de cuentas/catálogo en logs estructurados con tenant, actor, fecha y referencia, sin secretos; retención según PV-04.
 
