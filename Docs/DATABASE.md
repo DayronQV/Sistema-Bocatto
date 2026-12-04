@@ -1,0 +1,340 @@
+# Sistema-Bocatto — Modelo de base de datos
+
+**Motor:** PostgreSQL 16. **Aplicación:** Laravel. **Estrategia:** una base y tablas compartidas con aislamiento por `tenant_id`.
+
+El modelo cubre negocios, usuarios, catálogo, carrito, pedidos y pagos ficticios. No incluye inventario, notificaciones, facturas PDF, promociones, caja ni pasarelas bancarias. Los dos negocios de demostración no limitan el número de tenants.
+
+## 1. Puntos que deben concretarse antes de implementar
+
+Los siguientes puntos afectan al diseño. Las propuestas indicadas no constituyen requisitos de negocio confirmados.
+
+| Punto | Efecto en el modelo |
+| --- | --- |
+| **PT-02: recuperación sin notificaciones.** RF-04 exige recuperar el acceso, pero se excluyen avisos automáticos. | Especificar un procedimiento seguro antes de F03. No presuponer recuperación por correo ni preguntas de seguridad. Las tablas auxiliares dependen del mecanismo de autenticación elegido. |
+| **PV-01: documentos y cobertura.** No están definidos tipos de identificación, longitudes definitivas ni ciudades admitidas. | Almacenar documento y teléfono como texto. Las longitudes propuestas se revisan en F05; no crear catálogos territoriales ni enumeraciones documentales todavía. |
+| **PV-02: cancelación.** Falta el estado límite exacto y sus excepciones. | Conservar motivo, responsable y devolución única. No habilitar la operación hasta concretar la política; nunca cancelar un pedido entregado. |
+| **PV-03: tarjetas ficticias.** Faltan ámbito del saldo, fixtures, vencimiento, reintentos y expiración de pedidos pendientes. | La tabla `demo_cards` se propone **por tenant**, para evitar compartir saldo entre negocios. Esa parte del esquema queda condicionada a PV-03; un saldo global exigiría otro diseño. |
+| **Carritos simultáneos.** RF-08 exige conservar la selección del visitante, pero no define cómo unirla con un carrito ya existente del cliente. | Establecer la política antes de F05. No descartar ni sumar productos silenciosamente. También debe definirse cómo liberar una selección vinculada a un pedido pendiente de pago. |
+| **PV-04: operación y retención.** No existen metas definitivas de carga, conservación ni recuperación. | Dimensionar índices y respaldos con datos representativos. No programar borrados automáticos de pedidos, usuarios o pagos sin esta especificación. |
+
+Las migraciones actuales de Laravel contienen un correo único global y recuperación indexada solo por correo. Esas reglas no satisfacen cuentas independientes por negocio: deben adaptarse mediante migraciones y lógica de autenticación, sin modificar a ciegas tablas ya utilizadas. El archivo generado para `tenants` contiene únicamente la estructura inicial.
+
+## 2. Vista general
+
+Se proponen **11 tablas de negocio**. Los roles se guardan en `users`; los datos de facturación y entrega, en `orders`. No se necesitan tablas adicionales de roles, direcciones, facturas o devoluciones para este alcance.
+
+```mermaid
+erDiagram
+    tenants ||--o{ users : pertenece
+    tenants ||--o{ categories : organiza
+    categories ||--o{ products : agrupa
+    users o|--o| carts : posee
+    carts ||--o{ cart_items : contiene
+    products ||--o{ cart_items : selecciona
+    users ||--o{ orders : compra
+    carts ||--o{ orders : origina
+    orders ||--|{ order_items : contiene
+    products ||--o{ order_items : referencia
+    orders ||--o{ payment_attempts : registra
+    tenants ||--o{ demo_cards : habilita
+    demo_cards o|--o{ payment_attempts : utiliza
+    orders ||--o{ order_status_history : registra
+    users ||--o{ order_status_history : realiza
+```
+
+Todas las entidades comerciales pertenecen a un tenant, aunque el diagrama omita algunas líneas para facilitar la lectura. Una tarjeta puede no identificarse en un intento rechazado. Un carrito puede pertenecer a un visitante sin cuenta.
+
+## 3. Convenciones
+
+- Todas las tablas tienen `id bigint` autoincremental como PK. Es la clave utilizada por Eloquent, sin claves primarias compuestas.
+- Excepto `tenants`, todas tienen `tenant_id bigint NOT NULL` con FK a `tenants.id`.
+- Todas tienen `created_at` y `updated_at` de tipo `timestamptz NOT NULL`, salvo `order_status_history`, que solo necesita `created_at`.
+- En las tablas siguientes, **los campos son obligatorios salvo indicación de NULL**. Las columnas comunes anteriores no se repiten.
+- Importes: `numeric(12,2)`, nunca `float` ni cálculos monetarios con números binarios de punto flotante. Validar máximo dos decimales antes de guardar. Moneda fija USD.
+- Instantes almacenados en UTC; presentación y reglas de calendario comercial en `America/Guayaquil`. Los vencimientos de tarjeta usan `date`.
+- Estados y roles: `varchar` con `CHECK`, sin tablas de catálogo ni tipos ENUM nativos adicionales.
+- Catálogo y cuentas se desactivan mediante indicadores; no se utiliza borrado lógico genérico ni borrado físico desde la interfaz.
+
+## 4. Tablas y columnas
+
+### 4.1. `tenants` — Negocios
+
+| Campo | Tipo | Regla o finalidad |
+| --- | --- | --- |
+| `name` | `varchar(150)` | Nombre comercial no vacío. |
+| `slug` | `varchar(63)` | Único global, minúsculas; identifica el subdominio. |
+
+Validar `slug` con `^[a-z0-9]+(-[a-z0-9]+)*$` y reservar los nombres del dominio central en Laravel. Crear el negocio y su administrador inicial en una sola transacción.
+
+### 4.2. `users` — Cuentas de los tres roles
+
+| Campo | Tipo | Regla o finalidad |
+| --- | --- | --- |
+| `name` | `varchar(150)` | Nombre de la persona. |
+| `email` | `varchar(254)` | Normalizado con minúsculas y sin espacios exteriores. |
+| `password` | `varchar(255)` | Hash de contraseña; nunca texto claro. |
+| `role` | `varchar(16)` | `admin`, `worker` o `customer`; predeterminado y alta pública: `customer`. |
+| `is_active` | `boolean` | Predeterminado `true`. Una cuenta desactivada no puede operar. |
+
+`UNIQUE (tenant_id, email)`, sin unicidad global de correo. Un negocio tiene muchas cuentas; cada cuenta pertenece exactamente a uno. `remember_token` y `email_verified_at` solo se conservan si el mecanismo de F03 los utiliza; no implican envío de correos.
+
+### 4.3. `categories` — Organización del catálogo
+
+| Campo | Tipo | Regla o finalidad |
+| --- | --- | --- |
+| `name` | `varchar(100)` | Nombre no vacío. |
+| `is_active` | `boolean` | Predeterminado `true`; permite retirar la categoría de la oferta. |
+
+No imponer unicidad de nombre como regla de negocio no especificada. Una categoría desactivada impide comprar sus productos, aunque alguno conserve disponibilidad manual.
+
+### 4.4. `products` — Productos
+
+| Campo | Tipo | Regla o finalidad |
+| --- | --- | --- |
+| `category_id` | `bigint` | Categoría del mismo tenant. |
+| `name` | `varchar(150)` | Nombre no vacío. |
+| `description` | `text` | Descripción; NULL si no se proporciona. |
+| `price` | `numeric(12,2)` | Mayor que cero. |
+| `image_path` | `varchar(500)` | Ruta del archivo validado; NULL si no tiene imagen. |
+| `is_active` | `boolean` | Predeterminado `true`; desactivación administrativa. |
+| `is_available` | `boolean` | Disponibilidad manual. No representa stock. |
+
+Un producto se compra únicamente si está activo y disponible y su categoría está activa. No almacenar cantidades de existencias ni imágenes binarias en la base.
+
+### 4.5. `carts` — Carritos de visitante o cliente
+
+| Campo | Tipo | Regla o finalidad |
+| --- | --- | --- |
+| `user_id` | `bigint` | Cliente del mismo tenant; NULL para visitante. |
+| `guest_token_hash` | `char(64)` | Hash de un identificador aleatorio de alta entropía; NULL para cliente. |
+| `revision` | `bigint` | Predeterminado `1`; aumenta al modificar la selección o vaciarla. |
+
+Debe existir **exactamente un propietario**: `user_id` o `guest_token_hash`, nunca ambos ni ninguno. Usar `UNIQUE (tenant_id, user_id)` y `UNIQUE (tenant_id, guest_token_hash)`: los NULL permiten múltiples visitantes o clientes diferentes. El token completo del visitante no se guarda en la base ni en logs; poseer solo un ID de carrito no autoriza acceso.
+
+Al iniciar sesión, transferir o fusionar el carrito dentro del mismo tenant en una transacción, según la política pendiente de la sección 1. No trasladar carritos entre negocios.
+
+### 4.6. `cart_items` — Selección del carrito
+
+| Campo | Tipo | Regla o finalidad |
+| --- | --- | --- |
+| `cart_id` | `bigint` | Carrito del mismo tenant. |
+| `product_id` | `bigint` | Producto del mismo tenant. |
+| `quantity` | `integer` | Mayor que cero. |
+
+`UNIQUE (tenant_id, cart_id, product_id)`. Una línea por producto. No persistir precios ni totales del carrito: consultar el catálogo y recalcular en el servidor. El checkout vuelve a validar precios y disponibilidad.
+
+### 4.7. `orders` — Pedido y datos históricos del checkout
+
+| Campo | Tipo | Regla o finalidad |
+| --- | --- | --- |
+| `customer_id` | `bigint` | Cliente del mismo tenant. |
+| `cart_id` | `bigint` | Carrito que originó el pedido, del mismo tenant. |
+| `cart_revision` | `bigint` | Versión de la selección confirmada; positiva. |
+| `checkout_key` | `uuid` | Clave de idempotencia de la confirmación. |
+| `request_hash` | `char(64)` | Huella de los datos normalizados del checkout, sin datos de tarjeta. |
+| `payment_status` | `varchar(16)` | `pending`, `paid`, `failed` o `refunded`. Inicial: `pending`. |
+| `fulfillment_status` | `varchar(16)` | `received`, `preparing`, `on_way`, `delivered` o `cancelled`; NULL antes del pago. |
+| `total` | `numeric(12,2)` | Mayor que cero; suma de los detalles, calculada por Laravel. |
+| `billing_name` | `varchar(180)` | Nombre completo o razón social al comprar. |
+| `billing_email` | `varchar(254)` | Correo facilitado para ese pedido. |
+| `document_type` | `varchar(30)` | Código documental; valores según PV-01. |
+| `document_number` | `varchar(40)` | Texto para conservar ceros y letras; límites según PV-01. |
+| `delivery_phone` | `varchar(32)` | Texto; formato validado según PV-01. |
+| `delivery_city` | `varchar(120)` | Ciudad según cobertura de PV-01. |
+| `delivery_address` | `varchar(255)` | Dirección de entrega. |
+| `delivery_reference` | `varchar(255)` | Referencia del domicilio. |
+
+Unicidades: `(tenant_id, customer_id, checkout_key)` y `(tenant_id, cart_id, cart_revision)`. La primera permite repetir una solicitud; la segunda impide duplicar la compra de la misma selección usando otra clave. El `id` sirve como número de pedido, sin contador adicional por negocio.
+
+Los datos de cliente, entrega e importes constituyen una **instantánea inmutable** de la compra. No se actualizan al editar cuentas o productos. No almacenar subtotal y envío redundantes: el subtotal coincide con `total` y el envío es siempre USD 0,00. No se emite factura.
+
+### 4.8. `order_items` — Productos comprados
+
+| Campo | Tipo | Regla o finalidad |
+| --- | --- | --- |
+| `order_id` | `bigint` | Pedido del mismo tenant. |
+| `product_id` | `bigint` | Referencia al producto del mismo tenant. |
+| `product_name` | `varchar(150)` | Copia del nombre al confirmar la compra. |
+| `unit_price` | `numeric(12,2)` | Precio aplicado, mayor que cero. |
+| `quantity` | `integer` | Mayor que cero. |
+
+`UNIQUE (tenant_id, order_id, product_id)`. El importe de línea se calcula como `unit_price * quantity`; no necesita otra columna. Un pedido debe tener al menos una línea. Los detalles quedan inmutables después del checkout, incluido cuando cambia el catálogo.
+
+### 4.9. `demo_cards` — Fixtures del simulador, condicionados a PV-03
+
+**Propuesta técnica por tenant; confirmar el ámbito del saldo antes de su migración.** No hay interfaz para administrar tarjetas.
+
+| Campo | Tipo | Regla o finalidad |
+| --- | --- | --- |
+| `number_digest` | `char(64)` | HMAC-SHA-256 del número ficticio normalizado, para encontrar el fixture sin guardar el número completo. |
+| `last_four` | `char(4)` | Últimos cuatro dígitos ficticios para mostrar una referencia enmascarada. |
+| `holder_name` | `varchar(150)` | Titular exclusivamente ficticio del fixture. |
+| `expires_on` | `date` | Fecha de vencimiento definida por el fixture. |
+| `cvv_hash` | `varchar(255)` | Hash del CVV ficticio; no se devuelve en respuestas. |
+| `balance` | `numeric(12,2)` | Saldo ficticio no negativo. |
+| `is_active` | `boolean` | Tarjeta habilitada para la demostración. |
+
+`UNIQUE (tenant_id, number_digest)`. La clave HMAC se configura fuera de la base y del repositorio. Los seeders contienen únicamente fixtures ficticios, nunca credenciales reales. Validar titular, vencimiento, CVV y saldo dentro del servicio; limitar intentos. Las credenciales no se incluyen en logs, sesiones ni registros comerciales.
+
+### 4.10. `payment_attempts` — Resultado de cada intento de pago
+
+| Campo | Tipo | Regla o finalidad |
+| --- | --- | --- |
+| `order_id` | `bigint` | Pedido del mismo tenant. |
+| `demo_card_id` | `bigint` | Tarjeta de prueba del mismo tenant; NULL si no se identifica una tarjeta válida. |
+| `request_key` | `uuid` | Idempotencia del intento; una clave nueva para un reintento deliberado. |
+| `outcome` | `varchar(16)` | `approved` o `declined`; resultado definitivo del intento. |
+| `result_code` | `varchar(40)` | Código controlado: aprobado, saldo insuficiente, datos inválidos, etc.; sin payload ni detalles sensibles. |
+| `amount` | `numeric(12,2)` | Mayor que cero; debe coincidir con el total del pedido. |
+| `refunded_at` | `timestamptz` | NULL salvo que este cobro aprobado haya sido devuelto. |
+
+El `id` es la referencia interna del intento. `UNIQUE (tenant_id, order_id, request_key)` permite devolver el mismo resultado ante una repetición. Un índice único parcial permite **como máximo un intento aprobado por pedido**. Un intento aprobado exige tarjeta identificada; uno rechazado no descuenta saldo.
+
+Una devolución conserva `outcome = 'approved'` y completa `refunded_at`: así el índice sigue impidiendo un segundo cobro. El motivo y responsable de la cancelación se guardan en `order_status_history`, en la misma transacción. No se permiten devoluciones parciales ni hace falta una tabla de devoluciones.
+
+### 4.11. `order_status_history` — Atención y cancelación
+
+| Campo | Tipo | Regla o finalidad |
+| --- | --- | --- |
+| `order_id` | `bigint` | Pedido del mismo tenant. |
+| `actor_id` | `bigint` | Cuenta responsable, del mismo tenant. |
+| `from_status` | `varchar(16)` | Estado previo; NULL en la entrada inicial a `received`. |
+| `to_status` | `varchar(16)` | Estado de atención resultante. |
+| `reason` | `text` | NULL salvo cancelación, que exige un motivo no vacío. |
+
+Registros de solo inserción, con los mismos estados de atención de `orders`. La aprobación genera la entrada inicial a `received`, atribuida al cliente que confirmó el pago; las siguientes entradas corresponden al personal autorizado. Registrar aquí el actor, fecha y motivo de la cancelación; `payment_attempts` conserva el resultado financiero ficticio.
+
+## 5. Integridad y aislamiento
+
+### 5.1. Relaciones dentro del mismo negocio
+
+Una FK simple a `product_id` no impide asociar un producto de otro tenant. En los padres `users`, `categories`, `products`, `carts`, `orders` y `demo_cards`, agregar `UNIQUE (tenant_id, id)` para soportar **FK compuestas**, manteniendo `id` como PK.
+
+| Tabla hija | FK compuesta → tabla padre |
+| --- | --- |
+| `products` | `(tenant_id, category_id)` → `categories(tenant_id, id)` |
+| `carts` | `(tenant_id, user_id)` → `users(tenant_id, id)` |
+| `cart_items` | `(tenant_id, cart_id)` → `carts`; `(tenant_id, product_id)` → `products` |
+| `orders` | `(tenant_id, customer_id)` → `users`; `(tenant_id, cart_id)` → `carts` |
+| `order_items` | `(tenant_id, order_id)` → `orders`; `(tenant_id, product_id)` → `products` |
+| `payment_attempts` | `(tenant_id, order_id)` → `orders`; `(tenant_id, demo_card_id)` → `demo_cards` |
+| `order_status_history` | `(tenant_id, order_id)` → `orders`; `(tenant_id, actor_id)` → `users` |
+
+En las referencias opcionales se admite NULL únicamente en `user_id` o `demo_card_id`, nunca en `tenant_id`. PostgreSQL usa `MATCH SIMPLE` para esas FK.
+
+```sql
+ALTER TABLE categories ADD CONSTRAINT categories_tenant_id_id_unique UNIQUE (tenant_id, id);
+ALTER TABLE products ADD CONSTRAINT products_category_same_tenant
+    FOREIGN KEY (tenant_id, category_id)
+    REFERENCES categories (tenant_id, id) ON DELETE RESTRICT;
+
+CREATE UNIQUE INDEX payment_attempts_one_approval
+    ON payment_attempts (tenant_id, order_id)
+    WHERE outcome = 'approved';
+```
+
+Las FK evitan asociaciones cruzadas; **no filtran las lecturas ni autorizan usuarios**. Laravel debe establecer el tenant por el host válido, aplicar el contexto a todas las consultas y verificar identidad y propiedad del recurso. No confiar en `tenant_id` recibido del cliente ni en el contenido de un token sin validarlo. Las relaciones Eloquent pueden usar sus IDs simples dentro de ese contexto; las FK compuestas constituyen una protección adicional en PostgreSQL.
+
+El modelo base no exige RLS ni esquemas por tenant. RLS puede evaluarse como protección adicional con roles y contexto de conexión correctamente configurados; no sustituye autorización ni pruebas de aislamiento.
+
+### 5.2. Restricciones locales y reglas transaccionales
+
+- `CHECK` para precios e importes positivos, cantidades y revisiones positivas, saldo no negativo y valores válidos de roles/estados.
+- `CHECK (email = lower(btrim(email)))` junto a la unicidad por tenant.
+- En `carts`: `CHECK ((user_id IS NULL) <> (guest_token_hash IS NULL))`.
+- En intentos: aprobar exige `demo_card_id IS NOT NULL`; `refunded_at` solo se admite en aprobados y no puede ser anterior a `created_at`.
+- En historial: estados permitidos y motivo no vacío al cancelar; el estado previo solo es NULL al registrar `received`.
+- En pedidos: `pending/failed` implica atención NULL; `paid` implica `received/preparing/on_way/delivered`; `refunded` implica `cancelled`. Escribir el CHECK con pruebas explícitas de NULL para que un valor desconocido no lo eluda.
+
+La existencia de detalles, su suma, la propiedad del carrito por el cliente, el rol del comprador/actor, los estados anteriores y la coincidencia entre pago y pedido son reglas **entre filas o tablas**. Validarlas en servicios transaccionales; no intentar resolverlas mediante CHECK con consultas a otras tablas. No introducir triggers generales ni un motor de reglas.
+
+### 5.3. Borrado y conservación
+
+Usar `RESTRICT` en las relaciones comerciales y con tenants. Desactivar usuarios, categorías, productos y tarjetas en lugar de borrar registros referenciados. Los pedidos, detalles, intentos e historial no se eliminan desde la aplicación.
+
+La limpieza de un carrito borra sus líneas, no su pedido. Un carrito referenciado por pedidos se conserva. Los datos temporales sin referencias solo se depuran bajo la política de retención de PV-04. Evitar cascadas que puedan eliminar el historial de un negocio completo.
+
+## 6. Índices iniciales
+
+Además de las PK y unicidades ya descritas:
+
+| Tabla | Índice | Uso |
+| --- | --- | --- |
+| `products` | `(tenant_id, category_id, is_active, is_available)` | Catálogo por categoría y soporte de su FK. |
+| `orders` | `(tenant_id, customer_id, created_at DESC, id DESC)` | Historial paginado del cliente. |
+| `orders` | `(tenant_id, fulfillment_status, created_at, id)` con filtro `payment_status = 'paid'` | Lista operativa del personal. |
+| `cart_items` / `order_items` | `(tenant_id, product_id)` | Referencias a productos; las unicidades existentes cubren carrito/pedido. |
+| `payment_attempts` | `(tenant_id, demo_card_id)` | Referencia a la tarjeta; su unicidad cubre el pedido. |
+| `order_status_history` | `(tenant_id, order_id, created_at, id)` | Secuencia del pedido. |
+
+Las FK no crean índices automáticamente en las columnas hijas. Revisar cobertura por el prefijo de índices existentes antes de agregar otros. Evitar índices duplicados; confirmar los adicionales con `EXPLAIN ANALYZE` y carga representativa.
+
+## 7. Operaciones críticas
+
+### Confirmar el checkout
+
+1. Validar tenant, cliente activo y propiedad del carrito. Bloquear el carrito en una transacción; todas sus modificaciones deben usar el mismo bloqueo y aumentar `revision`.
+2. Resolver primero la clave de checkout: devolver el pedido propio ya creado si la petición coincide, o rechazar su reutilización con otros datos. Comprobar también `(cart_id, revision)` para no crear otra compra de la misma selección. Una repetición no reescribe precios ni detalles del pedido existente.
+3. Para una compra nueva, consultar productos y categorías vigentes, comprobar disponibilidad y calcular el total. Si difiere de lo mostrado al cliente, solicitar nueva confirmación antes de crear el pedido. Coordinar estos registros durante la transacción para evitar validar una versión y guardar otra.
+4. Insertar pedido y detalles históricos en la misma transacción. El carrito no se vacía todavía.
+
+**Control de selección pendiente:** como propuesta técnica, una selección con pedido pendiente/fallido se reintenta sobre ese pedido y no se edita ni vuelve a confirmar con otros datos. Su liberación o expiración depende de PV-03. Antes de F05 debe confirmarse esa interacción; la revisión del carrito permite identificar exactamente qué selección se compró.
+
+### Procesar el pago ficticio
+
+1. Validar cliente, tenant y clave del intento. Bloquear el carrito cuando intervenga, el pedido y después la tarjeta, siempre en un orden consistente. Usar transacciones cortas y bloqueos de filas (`FOR UPDATE`).
+2. Si la clave ya tiene resultado, devolverlo. Si existe un cobro aprobado, no volver a descontar. Un reintento deliberado usa otra clave, dentro de la política de PV-03.
+3. Validar el fixture en memoria sin persistir los campos del formulario. Un rechazo crea un intento rechazado y deja el pedido sin atención, con pago `failed`; conserva el carrito y el saldo.
+4. Una aprobación descuenta saldo, registra el intento aprobado, cambia el pedido a `paid/received`, inserta el estado inicial y vacía la selección comprada aumentando su revisión. Todo se confirma en **un solo commit**.
+
+El índice de aprobación única complementa los bloqueos, pero por sí solo no protege el saldo de una tarjeta utilizada por pedidos distintos. El carrito no se vacía si falla la transacción. Los errores técnicos no se convierten en aprobaciones ni se registran con payloads sensibles.
+
+### Atender y cancelar
+
+Bloquear el pedido antes de comprobar la transición e insertar su historial. Solo se avanza por `received → preparing → on_way → delivered` y con pago confirmado.
+
+En una cancelación elegible, comprobar administrador y PV-02, bloquear también la tarjeta del cobro aprobado, devolver exactamente su importe una vez, completar `refunded_at`, pasar a `refunded/cancelled` e insertar el motivo y responsable. Repetir la solicitud devuelve el resultado existente, sin otro abono. Una devolución revierte saldo mediante una nueva operación transaccional; no elimina el cobro ni el pedido.
+
+## 8. Implementación en Laravel
+
+| Fase | Tablas o trabajo |
+| --- | --- |
+| F02 | `tenants`; adaptar `users` con pertenencia, rol y correo único por tenant. Sembrar negocios de prueba. |
+| F03 | Autenticación y recuperación conforme a PT-02; autorización y desactivación de cuentas. |
+| F04 | `categories`, `products`. |
+| F05 | `carts`, `cart_items`, `orders`, `order_items`. |
+| F06 | `demo_cards`, `payment_attempts` y entrada inicial de `order_status_history`. Confirmar PV-03 antes. |
+| F07 | Transiciones operativas e integración de la cancelación con el simulador. Confirmar PV-02 antes. |
+
+- Crear migraciones incrementales. Para usuarios existentes, asignar su tenant antes de imponer `NOT NULL`; no inventar un negocio por defecto. Eliminar el índice global de correo al establecer su unicidad compuesta.
+- Usar modelos singulares convencionales: `Tenant`, `User`, `Category`, `Product`, `Cart`, `CartItem`, `Order`, `OrderItem`, `DemoCard`, `PaymentAttempt`, `OrderStatusHistory`.
+- Declarar explícitamente `protected $table = 'order_status_history'` en su modelo, deshabilitar `updated_at` y definir las relaciones de cliente y actor con `User` mediante `customer_id` y `actor_id`.
+- Mantener PK simples. Crear FK compuestas con el Schema Builder e índices parciales/CHECK mediante SQL explícito en las migraciones cuando sea necesario.
+- Usar `timestampsTz()`, casts de importes a decimal y transacciones con `lockForUpdate()`. Los índices no sustituyen la lógica de negocio.
+- `tenant_id`, roles privilegiados, precios aplicados y estados financieros se asignan desde servicios confiables, no mediante asignación masiva de peticiones públicas.
+- `password_reset_tokens`, sesiones o tokens son soporte de autenticación, no nuevas entidades comerciales. Su adaptación depende de PT-02: las credenciales persistidas deben vincularse a la cuenta y su tenant; no usar el correo como identidad global. Las consultas y repositorios del framework también deben respetar ese ámbito.
+- Las tablas base de caché y jobs de Laravel no representan módulos de inventario o notificaciones. No agregar colas para funcionalidades excluidas.
+- Los recursos de API para trabajadores exponen solo los detalles del pedido y la entrega necesarios, sin datos fiscales ni hashes del simulador. Registrar otras acciones relevantes de cuentas/catálogo en logs estructurados con tenant, actor, fecha y referencia, sin secretos; retención según PV-04.
+
+## 9. Comprobaciones del modelo
+
+- El mismo correo se admite en dos tenants y se rechaza duplicado dentro de uno.
+- FK compuestas rechazan productos, clientes, tarjetas o actores de otro negocio; consultas y endpoints impiden lecturas cruzadas.
+- Un carrito solo tiene un propietario y conserva la selección al autenticarse según la política definida.
+- Solicitudes de checkout repetidas o simultáneas no duplican la compra de una selección.
+- Los importes del pedido coinciden con sus detalles; no se aceptan cantidades inválidas ni precios manipulados.
+- Cambiar el catálogo o desactivar una cuenta no altera el pedido histórico.
+- Intentos concurrentes producen un solo cobro aprobado por pedido y nunca saldo negativo.
+- Cada transición tiene responsable y fecha; no se atienden pedidos sin pagar ni se alteran pagos desde el flujo operativo.
+- Cancelar dos veces no devuelve saldo dos veces ni permite cobrar de nuevo el pedido reembolsado.
+- Formularios, logs, excepciones, sesiones y respuestas no conservan números completos ni CVV ficticios o reales.
+
+## 10. Referencias
+
+- [Requerimientos del sistema](Requerimientos/REQUIREMENTS.md).
+- [Definiciones funcionales y técnicas](DECISIONS.md).
+- [Plan de implementación](IMPLEMENTATION_PLAN.md).
+- [PostgreSQL: restricciones y claves foráneas](https://www.postgresql.org/docs/16/ddl-constraints.html).
+- [PostgreSQL: índices parciales](https://www.postgresql.org/docs/16/indexes-partial.html).
+- [PostgreSQL: bloqueos de filas](https://www.postgresql.org/docs/16/explicit-locking.html).
+- [Laravel: modelos Eloquent](https://laravel.com/docs/13.x/eloquent).

@@ -1,14 +1,16 @@
-# Arquitectura de software — BOCATTO
+# Arquitectura de software — Sistema-Bocatto
 
-**Referencias:** `Requerimientos/REQUIREMENTS.md` v3.0,
-`DECISIONS.md` v1.0 y `IMPLEMENTATION_PLAN.md` v1.0.
-Esta arquitectura describe la solución prevista; no acredita
-funcionalidades implementadas ni pruebas ejecutadas.
+**Referencias:** `Requerimientos/REQUIREMENTS.md`, `DECISIONS.md` e `IMPLEMENTATION_PLAN.md`.
 
 ## 1. Descripción general
 
-BOCATTO es un sistema web multitenant de gestión de ventas
-y pedidos en línea de comida rápida.
+Sistema-Bocatto es el proyecto de una plataforma web multitenant
+de gestión de ventas y pedidos en línea de comida rápida.
+
+El escenario inicial comprende dos negocios independientes:
+BOCATTO y un segundo local cuyo nombre está pendiente de definir.
+BOCATTO identifica a uno de los negocios, no a la plataforma
+completa ni a una cadena de sucursales.
 
 El sistema permitirá que diferentes negocios utilicen una
 misma plataforma, manteniendo sus datos y operaciones
@@ -27,31 +29,32 @@ innecesarios.
 | Lenguaje de programación | PHP |
 | Base de datos | PostgreSQL |
 | ORM | Eloquent |
-| Motor de plantillas | Blade |
+| Interfaz de usuario | React 19 con JSX |
+| Comunicación Laravel–React | API REST con respuestas JSON y Fetch |
+| Documento HTML inicial | frontend/index.html |
 | Framework CSS | Tailwind CSS |
-| Componentes dinámicos | Livewire |
-| Interactividad del cliente | Alpine.js |
-| Autenticación inicial | Laravel Breeze |
+| Seguridad de acceso | Autenticación y autorización de la API, desarrolladas en F03 |
 | Compilación de recursos | Vite |
 | Gestor de dependencias PHP | Composer |
 | Gestor de dependencias frontend | NPM |
 | Control de versiones | Git |
 | Repositorio | GitHub |
 
-Las versiones de las tecnologías deberán definirse
-al inicializar el proyecto, garantizando su compatibilidad.
+La base utiliza Laravel 13, PHP 8.4 y React 19,
+Tailwind CSS 4, Vite 8, Node.js 22 y PostgreSQL 16.
+Las versiones exactas de los paquetes se conservan en
+`backend/composer.lock` y `frontend/package-lock.json`.
 
 ## 3. Arquitectura de la aplicación
 
-BOCATTO utilizará una arquitectura monolítica basada
-en el patrón Modelo-Vista-Controlador (MVC), siguiendo
-las convenciones y buenas prácticas de Laravel.
+El repositorio contendrá un backend Laravel en `backend/`
+y un frontend React independiente en `frontend/`.
+El backend será una única aplicación que concentra la lógica
+de negocio y el acceso a PostgreSQL. No se divide en microservicios.
 
-El frontend y el backend estarán integrados dentro
-de un mismo proyecto.
-
-No se utilizarán microservicios ni aplicaciones
-frontend independientes.
+React consultará la API REST de Laravel mediante HTTP y JSON.
+El backend conservará modelos, controladores, validaciones y
+autorización; la presentación estará en React.
 
 ### 3.1. Modelo
 
@@ -61,41 +64,67 @@ y facilitar el acceso a la base de datos PostgreSQL.
 
 ### 3.2. Vista
 
-Las interfaces del sistema se desarrollarán utilizando
-Blade y Tailwind CSS.
+Las interfaces se desarrollarán con React y Tailwind CSS
+en `frontend/src/pages`. `frontend/index.html` y
+`frontend/src/app.jsx` arrancan React. Las solicitudes a la API
+se centralizan inicialmente en `frontend/src/services/api.js`.
+Las interacciones locales se gestionan con React.
 
-Livewire se utilizará para los componentes que requieran
-comunicación dinámica con el servidor.
+La autenticación se desarrolla en F03 sobre la base multitenant.
+Su configuración por dominio y el mecanismo de recuperación de
+acceso se especifican conforme a PT-02 antes de esa fase.
 
-Alpine.js se utilizará para manejar interacciones locales
-en el navegador cuando sea necesario.
+En desarrollo, React se sirve en el puerto 5173 y Laravel en el
+8000. El proxy de Vite reenvía `/api` a Laravel, conservando el
+host solicitado. En producción se deberá configurar el servidor
+web para servir `frontend/dist` y reenviar `/api` al backend;
+el proxy de desarrollo de Vite no sustituye esa configuración.
 
 ### 3.3. Controlador
 
 Los controladores serán responsables de recibir las
 solicitudes HTTP, coordinar las operaciones del sistema
-y devolver las respuestas correspondientes.
+y devolver las respuestas JSON de la API, con los códigos HTTP
+correspondientes. Los futuros recursos de negocio utilizarán
+controladores y API Resources según sus necesidades.
 
 La lógica de negocio compleja podrá separarse en servicios
 cuando sea necesario, evitando sobrecargar los controladores.
 
 ## 4. Arquitectura Multitenant
 
-BOCATTO utilizará una arquitectura Multitenant que permitirá
+La plataforma utilizará una arquitectura Multitenant que permitirá
 gestionar diferentes negocios dentro de una misma aplicación.
 
 Cada negocio será considerado un tenant independiente.
 
-Como estrategia inicial, se propone utilizar:
+BOCATTO será un tenant y el segundo local será otro. Cada uno
+tendrá sus propios usuarios, catálogo, carritos, pedidos y pagos.
+Las pruebas iniciales deberán comprobar el aislamiento entre
+ambos; el diseño permitirá incorporar negocios adicionales.
+
+La organización multitenant utiliza:
 
 - Una única aplicación Laravel.
 - Una base de datos PostgreSQL compartida.
+- Tablas compartidas entre negocios, con registros asociados al tenant.
 - Identificación de los registros asociados a cada negocio
   mediante tenant_id.
 - Middlewares para identificar y validar el contexto
   del tenant.
 - Consultas Eloquent restringidas al tenant correspondiente.
 - Policies para controlar el acceso a los recursos.
+
+El registro de un nuevo negocio creará un tenant y sus datos iniciales;
+no creará otra base de datos ni un conjunto de tablas por negocio.
+Las migraciones modificarán la estructura compartida una sola vez.
+La aplicación no tendrá un límite fijo de dos negocios. Su capacidad
+operativa dependerá de la carga, el diseño y los recursos disponibles,
+y deberá validarse mediante las pruebas de rendimiento acordadas.
+
+El campo `tenant_id` no proporciona aislamiento por sí solo: los
+controles anteriores deberán implementarse y probarse en F02 y en
+las fases que incorporen recursos de negocio.
 
 El sistema deberá garantizar que ningún administrador
 pueda consultar o modificar información perteneciente
@@ -125,7 +154,7 @@ el checkout requerirá una cuenta activa del negocio.
 
 El contexto del tenant deberá validarse y limpiarse en cada
 solicitud o proceso que lo utilice, incluidas las solicitudes
-de Livewire. No se admitirán operaciones comerciales sin
+de la API REST. No se admitirán operaciones comerciales sin
 tenant válido ni se aceptará libremente el tenant_id enviado
 por el navegador. La pertenencia y los permisos se comprobarán
 en el servidor para todos los roles.
@@ -141,8 +170,10 @@ organizando el código según sus responsabilidades.
 - Requests: validación de datos.
 - Policies: autorización de operaciones.
 - Services: lógica de negocio que requiera separación.
-- Livewire: componentes dinámicos.
-- Views: interfaces y componentes Blade.
+- frontend/src/pages: páginas React.
+- frontend/src/components: componentes React reutilizables cuando se necesiten.
+- frontend/src/services: solicitudes HTTP a la API.
+- backend/routes/api.php: endpoints de la API REST.
 - Migrations: estructura de la base de datos.
 - Seeders: datos iniciales y de prueba.
 - Factories: generación de datos para pruebas.
@@ -151,38 +182,39 @@ organizando el código según sus responsabilidades.
 Solo se crearán directorios y clases cuando exista
 una necesidad real dentro del proyecto.
 
-## 6. Estructura general propuesta
+## 6. Estructura general
 
-BOCATTO/
-├── app/
-│   ├── Http/
-│   │   ├── Controllers/
-│   │   ├── Middleware/
-│   │   └── Requests/
-│   ├── Livewire/
-│   ├── Models/
-│   ├── Policies/
-│   ├── Providers/
-│   └── Services/
-├── database/
-│   ├── factories/
-│   ├── migrations/
-│   └── seeders/
-├── resources/
-│   ├── css/
-│   ├── js/
-│   └── views/
-├── routes/
-├── config/
-├── public/
-├── storage/
-├── tests/
-│   ├── Feature/
-│   └── Unit/
-├── docs/
-├── AGENTS.md
-├── README.md
-└── .env.example
+Laravel y React tienen sus dependencias y herramientas en carpetas
+separadas. Docker Compose coordina ambos entornos y PostgreSQL.
+
+```text
+Sistema-Bocatto/
+├── backend/
+│   ├── app/
+│   ├── bootstrap/
+│   ├── config/
+│   ├── database/
+│   ├── public/
+│   ├── routes/api.php
+│   ├── storage/
+│   ├── tests/
+│   ├── artisan
+│   ├── composer.json
+│   └── .env.example
+├── frontend/
+│   ├── src/
+│   │   ├── pages/
+│   │   ├── services/
+│   │   ├── styles/
+│   │   └── app.jsx
+│   ├── index.html
+│   ├── package.json
+│   └── vite.config.js
+├── docker/app/Dockerfile
+├── Docs/
+├── docker-compose.yml
+└── README.md
+```
 
 Esta estructura es orientativa y deberá ajustarse
 conforme avance la implementación.
@@ -242,7 +274,7 @@ cuando sean necesarios. No se admitirán datos bancarios reales.
 La primera versión utilizará un simulador interno de pagos
 con tarjetas ficticias predefinidas y saldos de prueba.
 No se integrarán proveedores externos ni se efectuarán
-cobros con dinero real (DEC-10, RF-11 y RF-12).
+cobros con dinero real (RF-11 y RF-12).
 
 El simulador se separará de las vistas y controladores
 mediante un servicio cuando corresponda. Validará en el
@@ -343,23 +375,29 @@ verificar las restricciones y el aislamiento de datos.
 - No se implementarán promociones, descuentos, reportes,
   estadísticas de ventas, caja, inventario cuantitativo,
   insumos, recetas, proveedores, nómina ni contabilidad.
-- No se emitirán facturas electrónicas ni fiscales.
+- No se emitirán facturas electrónicas, fiscales ni PDF.
+- No se implementarán notificaciones automáticas por correo, SMS,
+  push ni centro de notificaciones. Tampoco jobs o colas para esos
+  procesos excluidos. La confirmación y el seguimiento se consultan
+  en pantalla. La recuperación de acceso deberá definir en F03 un
+  mecanismo compatible, sin asumir correos automáticos.
+- La disponibilidad de productos será manual, sin conteo de stock,
+  movimientos de inventario ni reservas o descuentos de existencias.
 - No habrá retiro en local, cargos de envío, gestión
   de repartidores, rutas, GPS ni personalización avanzada
   de alimentos.
 - No se desarrollarán aplicaciones móviles nativas.
 - No se utilizarán microservicios.
-- No se utilizarán React, Vue ni Angular.
-- No se desarrollará un frontend independiente.
+- El frontend React se comunica con Laravel exclusivamente mediante la API REST.
 - No se incorporarán patrones arquitectónicos complejos
   sin una necesidad justificada.
-- Las decisiones pendientes de negocio no deberán
-  asumirse como definitivas.
+- Los detalles de negocio de PV-01 a PV-04 se especifican
+  antes de implementar los procesos correspondientes.
 
 ## 13. Documentación relacionada
 
 - Requerimientos/REQUIREMENTS.md: requerimientos del sistema.
-- DECISIONS.md: decisiones aprobadas del proyecto.
+- DECISIONS.md: definiciones funcionales y técnicas del sistema.
 - DATABASE.md: diseño de la base de datos.
 - IMPLEMENTATION_PLAN.md: fases de implementación.
 - CHECKLIST.md: seguimiento del desarrollo.
@@ -367,4 +405,4 @@ verificar las restricciones y el aislamiento de datos.
 - AGENTS.md: instrucciones para los agentes de IA.
 
 La arquitectura deberá mantenerse alineada con los
-requerimientos y las decisiones aprobadas del proyecto.
+requerimientos y las definiciones del sistema.

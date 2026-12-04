@@ -1,18 +1,18 @@
-# BOCATTO — Plan de implementación por fases
+# Sistema-Bocatto — Plan de implementación por fases
 
-**Versión:** 1.0  
-**Estado:** Plan propuesto para ejecución  
-**Referencias:** `REQUIREMENTS.md` v3.0, `DECISIONS.md` v1.0 y práctica `unidad3-saas-demo.zip`.
+**Referencias:** `Requerimientos/REQUIREMENTS.md`, `DECISIONS.md` y `ARCHITECTURE.md`.
 
 ## 1. Objetivo y alcance
 
-Desarrollar BOCATTO de manera incremental, siguiendo las convenciones de Laravel y la metodología multitenant de la práctica de clases. Cada fase deberá producir un resultado verificable antes de continuar con la siguiente.
+Desarrollar la plataforma del proyecto Sistema-Bocatto de manera incremental, siguiendo las convenciones de Laravel y la arquitectura multitenant del sistema. El escenario inicial tendrá dos negocios de comida rápida independientes: BOCATTO y un segundo local con nombre por definir. Cada uno tendrá su propio tenant; no se tratarán como sucursales de BOCATTO. Cada fase deberá producir un resultado verificable antes de continuar con la siguiente.
 
-Se utilizará Laravel y PHP, PostgreSQL, Eloquent, Blade, Tailwind CSS, Livewire, Alpine.js, Breeze como base de autenticación, Node.js, NPM, Vite, Composer, Docker Compose y Git/GitHub. La arquitectura será monolítica MVC, con subdominios por negocio y base de datos compartida con `tenant_id`. Las versiones compatibles se definirán en la fase 1.
+Se utilizará Laravel y PHP en `backend/`, React con JSX en `frontend/`, PostgreSQL, Eloquent, Tailwind CSS, Node.js, NPM, Vite, Composer, Docker Compose y Git/GitHub. React consumirá una API REST de Laravel mediante HTTP y JSON. El backend será una única aplicación, con subdominios por negocio y base de datos compartida con `tenant_id`; no se divide en microservicios. La autenticación se definirá e implementará en F03, después de establecer el contexto multitenant.
 
 El flujo objetivo es: catálogo público → carrito → autenticación del cliente → checkout → pago simulado → confirmación de compra → atención y seguimiento del pedido.
 
 No se implementarán promociones, descuentos, reportes, caja, POS, ventas presenciales, facturación electrónica, costos de envío, retiro en local, pasarelas externas, cobros reales, inventario cuantitativo ni gestión de repartidores o GPS.
+
+El alcance excluye notificaciones automáticas y generación de facturas PDF. No agregar control de stock ni jobs o colas para avisos o documentos excluidos. Los productos tendrán disponibilidad manual; la compra y el seguimiento se confirmarán mediante pantallas consultadas por el usuario.
 
 ## 2. Secuencia de implementación
 
@@ -27,22 +27,22 @@ No se implementarán promociones, descuentos, reportes, caja, POS, ventas presen
 | F07 | Atención y seguimiento de pedidos | F06 | RF-13, RF-14; devolución de RF-12 |
 | F08 | Validación integral y entrega | F01–F07 | Todos los RF y RNF vigentes |
 
-Las pruebas y la seguridad se incorporarán en cada fase, no únicamente en F08. Las decisiones pendientes bloquean solo las tareas afectadas. La secuencia no representa fechas ni duraciones comprometidas.
+Las pruebas y la seguridad se incorporarán en cada fase, no únicamente en F08. Los detalles por concretar se especifican antes de las tareas que dependen de ellos. La secuencia no representa fechas ni duraciones comprometidas.
 
 ## 3. Detalle de las fases
 
 ### F01 — Preparación, arquitectura y entorno
 
-**Objetivo:** disponer de un proyecto reproducible y una base técnica coherente con las decisiones aprobadas.
+**Objetivo:** disponer de un proyecto reproducible y una base técnica coherente con los requerimientos y la arquitectura.
 
 **Actividades:**
 - Revisar `REQUIREMENTS.md` y `DECISIONS.md`; actualizar `ARCHITECTURE.md` y preparar `DATABASE.md` con las entidades, relaciones, restricciones y estados necesarios. Resolver los detalles de cada parte antes de sus migraciones; no diseñar módulos excluidos.
-- Verificar compatibilidad de PHP, Laravel, Breeze, Livewire, Tailwind, Node.js y Vite; fijar versiones y archivos de bloqueo. Resolver PT-01, incluyendo subdominios locales, puertos, sesiones y cookies.
-- Inicializar el proyecto Laravel, preferentemente en `src/`, y configurar Docker Compose con aplicación PHP, PostgreSQL y herramientas frontend, siguiendo la práctica. Configurar `.env.example` sin secretos y conexión a la base de datos de desarrollo y pruebas.
-- Configurar Blade, Tailwind, Livewire, Alpine.js y Vite; evitar cargar Alpine dos veces si Livewire ya lo incorpora. Preparar la estructura de autenticación para adaptarla al tenant en F03; no habilitar flujos de autenticación globales sin aislamiento.
+- Verificar compatibilidad de PHP, Laravel, React, Tailwind, Node.js y Vite; fijar versiones y archivos de bloqueo. Resolver PT-01, incluyendo subdominios locales, puertos, sesiones y cookies.
+- Organizar Laravel en `backend/` y React en `frontend/` y configurar Docker Compose con aplicación PHP, PostgreSQL y herramientas frontend. Configurar `.env.example` sin secretos y conexión a la base de datos de desarrollo y pruebas.
+- Configurar React, Tailwind y Vite como frontend independiente, con una página inicial que consulte un endpoint público de estado de la API. Registrar `backend/routes/api.php`, utilizar respuestas JSON y preparar el proxy `/api` de Vite. No generar login, registro, recuperación ni perfil en F01; la autenticación corresponde a F03.
 - Inicializar Git, configurar pruebas PHPUnit y formato con Pint si se confirma su compatibilidad. Preparar `AGENTS.md` y las instrucciones básicas de instalación.
 
-**Criterio de cierre:** el entorno se inicia siguiendo la documentación, Laravel conecta con PostgreSQL, se compilan los recursos, se ejecuta una prueba básica y no hay secretos versionados. Las decisiones técnicas necesarias para F02 están registradas.
+**Criterio de cierre:** el entorno se inicia siguiendo la documentación, Laravel conecta con PostgreSQL, React consulta correctamente la API REST, se compilan los recursos, se ejecuta una prueba básica y no hay secretos versionados. La configuración técnica necesaria para F02 está documentada.
 
 ### F02 — Base multitenant y autorregistro de negocios
 
@@ -50,12 +50,14 @@ Las pruebas y la seguridad se incorporarán en cada fase, no únicamente en F08.
 
 **Actividades:**
 - Implementar las migraciones base de tenants y usuarios necesarias para el alta administrativa, con slug único y pertenencia al negocio. Aplicar unicidad de correo por tenant desde el inicio.
+- Utilizar una base PostgreSQL y tablas compartidas con `tenant_id`. El alta de negocios no creará bases ni tablas por tenant. Los dos negocios iniciales no serán un límite fijo del sistema.
 - Separar rutas centrales y rutas de negocio; implementar el autorregistro desde el dominio central, creando el tenant y su administrador inicial en una transacción y redirigiendo al subdominio.
-- Implementar o adaptar `ResolveTenant`, `TenantManager` y `BelongsToTenant` (DT-05), según el diseño aprobado. Resolver y validar el host y limpiar el contexto al finalizar cada solicitud o proceso; no permitir operaciones comerciales sin un tenant válido.
-- Establecer filtros y restricciones de integridad por tenant; derivar `tenant_id` del contexto confiable y no de campos libres del navegador. Incorporar el contexto también a las solicitudes de Livewire.
-- Preparar dos negocios ficticios y pruebas de aislamiento inicial. No abrir funciones privadas hasta completar los controles de F03.
+- Implementar la resolución del tenant mediante middleware y organizar su contexto y consultas restringidas según la arquitectura. Resolver y validar el host y limpiar el contexto al finalizar cada solicitud o proceso; no permitir operaciones comerciales sin un tenant válido.
+- Establecer filtros y restricciones de integridad por tenant; derivar `tenant_id` del contexto confiable y no de campos libres del navegador. Incorporar el contexto también a las solicitudes de la API REST.
+- Preparar datos de demostración para los dos negocios independientes: BOCATTO y el segundo local con nombre por definir. Utilizar cuentas ficticias y comprobar el aislamiento inicial entre ambos tenants. No abrir funciones privadas hasta completar los controles de F03.
+- Verificar el alta de un negocio adicional con la misma estructura, sin cambios de código ni creación de otra base de datos, conservando el aislamiento de los existentes.
 
-**Criterio de cierre:** dos negocios pueden registrarse, tienen administradores iniciales y subdominios distintos; un alta incompleta se revierte; un tenant desconocido o una solicitud comercial al dominio central se rechaza. Las consultas de prueba no mezclan datos de negocios.
+**Criterio de cierre:** BOCATTO y el segundo local pueden registrarse como negocios independientes, tienen administradores iniciales y subdominios distintos; un alta incompleta se revierte; un tenant desconocido o una solicitud comercial al dominio central se rechaza. Las consultas de prueba no mezclan datos de negocios.
 
 **RNF prioritarios:** RNF-01, RNF-02, RNF-04, RNF-10, RNF-11.
 
@@ -64,9 +66,10 @@ Las pruebas y la seguridad se incorporarán en cada fase, no únicamente en F08.
 **Objetivo:** establecer identidades independientes y permisos de administrador, trabajador y cliente.
 
 **Actividades:**
-- Adaptar el registro de clientes, inicio y cierre de sesión de Breeze al tenant actual. El registro público asigna solo el rol cliente. Permitir el mismo correo en negocios diferentes, nunca duplicado dentro del mismo negocio.
-- Adaptar recuperación de contraseña, tokens, límites de intentos y sesiones al ámbito de cada tenant. Implementar hash seguro de contraseñas y controles de cuentas desactivadas.
-- Implementar autorización de servidor por tenant y rol mediante middleware y policies, incluidos componentes Livewire y acceso directo a recursos. Definir las rutas y vistas básicas de cada rol.
+- Implementar el registro de clientes, inicio y cierre de sesión mediante endpoints de la API REST y formularios React, respetando el tenant actual. El registro público asigna solo el rol cliente. Permitir el mismo correo en negocios diferentes, nunca duplicado dentro del mismo negocio.
+- Especificar e implementar la recuperación segura de acceso de RF-04 sin notificaciones automáticas por correo, SMS o push.
+- Especificar el mecanismo de autenticación de la API y su configuración por dominio conforme a PT-02, con CORS limitado a los orígenes necesarios y protección CSRF cuando corresponda. Implementar recuperación de contraseña, credenciales de acceso, límites de intentos y sesiones en el ámbito de cada tenant. Utilizar hash seguro de contraseñas y controles de cuentas desactivadas.
+- Implementar autorización de servidor por tenant y rol mediante middleware y policies, incluidas solicitudes de la API REST y acceso directo a recursos. Definir las rutas y páginas React básicas de cada rol.
 - Implementar creación, consulta, edición, activación y desactivación de trabajadores por el administrador, con establecimiento seguro de credenciales. Impedir escalamiento de privilegios y bloquear operaciones de sesiones desactivadas.
 
 **Criterio de cierre:** un mismo correo funciona con credenciales y recuperación independientes en dos negocios; no existen accesos cruzados ni escalamiento de roles. El administrador crea y desactiva trabajadores; estos no administran catálogo, usuarios ni pagos. La sesión anterior de una cuenta desactivada no permite operar.
@@ -81,8 +84,8 @@ Las pruebas y la seguridad se incorporarán en cada fase, no únicamente en F08.
 - Crear las migraciones y relaciones Eloquent de categorías y productos con pertenencia al tenant, precios positivos y restricciones de integridad.
 - Implementar la administración de categorías y productos: nombre, descripción, precio, categoría, imagen y disponibilidad manual. Retirar productos o categorías de uso sin afectar los datos históricos.
 - Validar archivos de imagen, formatos, tamaños y acceso a recursos; impedir asociaciones entre categorías y productos de distintos tenants.
-- Construir las interfaces administrativas y el catálogo público con Blade, Tailwind, Livewire y Alpine.js cuando corresponda. Organizar productos por categorías y mostrar sus datos vigentes; impedir selección de productos no disponibles.
-- Preparar datos ficticios de comida rápida para los dos negocios.
+- Construir las interfaces administrativas y el catálogo público con React, Tailwind y solicitudes a la API. Organizar productos por categorías y mostrar sus datos vigentes; impedir selección de productos no disponibles.
+- Preparar datos ficticios de comida rápida para BOCATTO y el segundo local, manteniendo separados sus catálogos.
 
 **Criterio de cierre:** el administrador gestiona exclusivamente su catálogo; un visitante puede navegar sin cuenta y no puede seleccionar productos agotados o ajenos. El trabajador no puede modificar productos. Las imágenes inválidas y los precios no válidos se rechazan.
 
@@ -147,8 +150,8 @@ Las pruebas y la seguridad se incorporarán en cada fase, no únicamente en F08.
 
 **Actividades:**
 - Ejecutar pruebas unitarias, funcionales e integración con PostgreSQL, cubriendo todos los criterios de aceptación de `REQUIREMENTS.md`.
-- Probar el flujo completo con dos tenants, el mismo correo en ambos, administradores, trabajadores y clientes; incorporar un tercer negocio para verificar crecimiento sin modificar código.
-- Verificar autenticación, recuperación, autorización, aislamiento sin contexto y por solicitudes manipuladas (incluidas Livewire), validación de entradas, CSRF, XSS, inyección SQL, privacidad, imágenes, secretos y seguridad de sesiones. Comprobar que el simulador no admite datos bancarios reales.
+- Probar el flujo completo con BOCATTO y el segundo local como tenants independientes, el mismo correo en ambos, administradores, trabajadores y clientes; incorporar un tercer negocio de prueba para verificar crecimiento sin modificar código.
+- Verificar autenticación, recuperación, autorización, aislamiento sin contexto y por solicitudes manipuladas a la API REST, validación de entradas, CSRF, XSS, inyección SQL, privacidad, imágenes, secretos y seguridad de sesiones. Comprobar que el simulador no admite datos bancarios reales.
 - Probar concurrencia, reintentos, fallos parciales, cambios de precios, estados inválidos y devoluciones repetidas; comprobar integridad y trazabilidad.
 - Validar experiencia de compra en español, navegación con teclado, diseño adaptable y navegadores acordados. Realizar pruebas de rendimiento con carga representativa (meta propuesta: p95 de hasta 2 segundos para operaciones habituales del servidor) y registrar resultados.
 - Configurar respaldos protegidos y ensayar restauración (frecuencia diaria propuesta); revisar la configuración de despliegue, HTTPS si corresponde y ausencia de secretos en el repositorio.
@@ -175,29 +178,29 @@ Las pruebas y la seguridad se incorporarán en cada fase, no únicamente en F08.
 
 No se considerará completa una fase si sus pruebas de aislamiento o seguridad aplicables fallan. Las reglas RN-01 a RN-12 de `REQUIREMENTS.md` se aplicarán en las fases que implementen las operaciones correspondientes.
 
-## 5. Decisiones pendientes y bloqueos
+## 5. Especificaciones previas por fase
 
 | ID | Resolver antes de | Tema |
 | --- | --- | --- |
 | PT-01 | F01 / antes de F02 | Versiones compatibles, subdominios locales, cookies y puertos. |
-| DT-05 a DT-09 | F01 o antes de la primera tarea afectada | Validar los detalles técnicos propuestos: clases de tenancy, estructura `src/`, adaptación de autenticación, simulador y herramientas. |
+| PT-02 | F03 | Mecanismo de autenticación de la API, configuración por dominio y recuperación de acceso sin notificaciones automáticas. |
 | PV-01 | F05 | Validaciones y tipos de documento, ciudades y cobertura de entrega. |
 | PV-03 | F06 | Tarjetas ficticias, saldos, ámbito, vigencia, reintentos y expiración. |
 | PV-02 | Antes de implementar devolución en F06/F07 | Política de cancelación y excepciones de devolución. |
-| PV-04 | F01 para planificación; antes de F08 para aceptación | Infraestructura, carga, retención, respaldo y recuperación; cerrar antes las decisiones que afecten la recopilación de datos. |
+| PV-04 | F01 para planificación; antes de F08 para aceptación | Infraestructura, carga, retención, respaldo y recuperación; concretar antes los requisitos que afecten la recopilación de datos. |
 
-No se seleccionará un proveedor de pago externo para esta versión. Si cambia una decisión, registrar el cambio en `DECISIONS.md` y actualizar los documentos afectados antes de implementar.
+El simulador de pagos es interno y utiliza datos ficticios. Las especificaciones de cada fase deben ser coherentes con los requerimientos y la arquitectura.
 
 ## 6. Forma de trabajo y seguimiento
 
-1. Seleccionar una sola fase o tarea del `CHECKLIST.md` y consultar los RF/RNF asociados, las decisiones y los archivos relevantes.
-2. Implementar cambios pequeños siguiendo MVC y las convenciones de Laravel, utilizando servicios solo cuando la lógica lo justifique. Diseñar las vistas junto con la funcionalidad de cada fase, no como una aplicación independiente.
+1. Seleccionar una sola fase o tarea del `CHECKLIST.md` y consultar los RF/RNF asociados, las definiciones del sistema y los archivos relevantes.
+2. Implementar cambios pequeños siguiendo MVC y las convenciones de Laravel, utilizando servicios solo cuando la lógica lo justifique. Diseñar las páginas React y los contratos JSON de la API junto con la funcionalidad de cada fase.
 3. Ejecutar pruebas de la tarea y las regresiones relacionadas; comprobar sus criterios de cierre. No marcar como completado algo que no se verificó.
-4. Actualizar `CHECKLIST.md` con resultados y pendientes; actualizar `PROJECT_MAP.md` cuando cambie la estructura real del código y registrar cambios de arquitectura o decisiones donde corresponda.
+4. Actualizar `CHECKLIST.md` con resultados y pendientes; actualizar `PROJECT_MAP.md` cuando cambie la estructura real del código y mantener la documentación alineada con la implementación.
 5. Guardar los cambios en Git con commits descriptivos por tarea o conjunto coherente de cambios. Continuar a la siguiente fase cuando la anterior esté validada o los bloqueos estén claramente delimitados.
 
 El checklist será la fuente de seguimiento diario; este plan define secuencia y criterios, no duplica el estado de cada tarea. `AGENTS.md` orientará a los agentes para que lean solo la documentación y los archivos necesarios. No se deben inventar archivos o módulos que aún no existan.
 
 ## 7. Resultado esperado
 
-Una única aplicación Laravel multitenant, con interfaz pública de compras y área privada de administración y atención, que permita completar y verificar el flujo de BOCATTO sin pagos reales, promociones, reportes ni funcionalidades ajenas al alcance. La planificación es una propuesta de orden técnico; no implica que alguna fase esté implementada ni que las pruebas ya hayan pasado.
+Una única aplicación Laravel multitenant, con interfaz pública de compras y área privada de administración y atención, que permita completar y verificar el flujo de compra y atención por separado en BOCATTO y en el segundo local, sin pagos reales, promociones, reportes ni funcionalidades ajenas al alcance. El escenario inicial de dos negocios conserva la capacidad de incorporar otros. El cierre de cada fase exige comprobar sus criterios y registrar los resultados de las pruebas.

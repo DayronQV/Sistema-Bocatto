@@ -1,13 +1,14 @@
-# BOCATTO — Especificación de requerimientos de software
+# Sistema-Bocatto — Especificación de requerimientos de software
 
-**Versión:** 3.0 — Alcance actualizado  
 **Tipo de sistema:** Aplicación web multitenant de pedidos y ventas en línea de comida rápida  
-**Estado:** Base de desarrollo; decisiones pendientes identificadas en la sección 8  
+**Estado:** Especificación funcional; detalles por concretar en la sección 8
 **Documento relacionado:** `DECISIONS.md`
 
 ## 1. Introducción
 
-BOCATTO permitirá que diferentes negocios de comida rápida, como hamburguesas, pizzas y salchipapas, utilicen una misma plataforma web, con catálogos, usuarios y pedidos independientes. Cada cliente tendrá una cuenta propia en el negocio donde compra.
+El proyecto Sistema-Bocatto desarrollará una plataforma web compartida para negocios de comida rápida, como hamburgueserías, pizzerías y locales de salchipapas. El escenario inicial contempla dos negocios independientes: uno llamado BOCATTO y un segundo local cuyo nombre está pendiente de definir. BOCATTO es el nombre de uno de los negocios, no la denominación de toda la plataforma ni de una cadena de sucursales.
+
+Cada negocio será un tenant con su propio subdominio, administrador, trabajadores, catálogo, clientes y pedidos. Cada cliente tendrá una cuenta propia en el negocio donde compra. La información privada de ambos negocios permanecerá separada. El repositorio conserva el nombre Sistema-Bocatto; el escenario inicial de dos negocios no limita la incorporación posterior de otros negocios prevista en RNF-10.
 
 El cliente podrá explorar el catálogo, agregar productos al carrito, revisar su compra y acceder a una pantalla de finalización de compra (checkout). Allí proporcionará datos de facturación y entrega e ingresará una tarjeta ficticia para realizar un pago simulado. Tras una aprobación, podrá consultar el pedido y su estado. El administrador gestionará el catálogo y las cuentas de trabajadores; el personal autorizado atenderá los pedidos pagados hasta su entrega a domicilio.
 
@@ -19,6 +20,7 @@ Facilitar la compra en línea de comida rápida y la atención de pedidos de cad
 
 ### 3.1. Incluido
 
+- Operación inicial con dos negocios independientes: BOCATTO y un segundo local con nombre por definir, cada uno tratado como un tenant.
 - Autorregistro de negocios, identificación por subdominio y alta de su administrador inicial.
 - Cuentas independientes por negocio, autenticación, recuperación de acceso y permisos por rol.
 - Administración de categorías, productos, precios, imágenes y disponibilidad manual.
@@ -31,6 +33,8 @@ Facilitar la compra en línea de comida rápida y la atención de pedidos de cad
 ### 3.2. Excluido
 
 Promociones, cupones y descuentos; ventas presenciales, POS, caja, arqueos y cuadres de caja; reportes y estadísticas de ventas; inventario cuantitativo, insumos, recetas y proveedores; nómina y contabilidad; facturación electrónica o fiscal; cobros reales y pasarelas externas en esta versión; retiro en local; cargos de envío; gestión de repartidores, rutas y GPS; aplicaciones móviles nativas y personalización avanzada de alimentos.
+
+Se excluyen expresamente el control de existencias y movimientos de inventario, las notificaciones automáticas (correo, SMS, push o centro de notificaciones) y la generación de facturas PDF. La disponibilidad de productos se marcará manualmente como disponible o no disponible; las cantidades del carrito y del pedido no constituyen un control de stock. La confirmación de compra y el seguimiento se consultarán en pantalla, sin envío de avisos.
 
 Los pedidos y pagos se conservarán para la operación y su historial. No se requiere un módulo separado de ventas, facturación, reportes o administración de tarjetas.
 
@@ -47,15 +51,13 @@ El visitante no es un rol de cuenta. Los tres roles autenticados son administrad
 
 ## 5. Requerimientos funcionales (RF)
 
-Se mantienen los identificadores vigentes de la versión anterior para conservar la trazabilidad.
-
 ### 5.1. Gestión multitenant
 
 #### RF-01. Autorregistro e identificación de negocios
 
 El sistema deberá permitir registrar un negocio desde el dominio central, solicitando su nombre comercial y los datos de su administrador inicial. Deberá crear el tenant y la cuenta administrativa asociada, asignarle un identificador único y un subdominio basado en su slug, y dirigir al administrador al acceso de su negocio. El alta del negocio y de su administrador deberá ser consistente: si falla una operación, no deberá quedar un registro incompleto.
 
-**Criterio de aceptación:** dos negocios se registran de forma independiente, obtienen subdominios diferentes y sus administradores acceden exclusivamente a su propio negocio.
+**Criterio de aceptación:** BOCATTO y el segundo local se registran de forma independiente, obtienen subdominios diferentes y sus administradores acceden exclusivamente a su propio negocio.
 
 #### RF-02. Separación de información y acceso por negocio
 
@@ -74,6 +76,8 @@ El sistema deberá permitir crear cuentas de clientes en el negocio correspondie
 #### RF-04. Autenticación y recuperación de acceso
 
 El sistema deberá permitir que clientes, administradores y trabajadores inicien y cierren sesión y recuperen su acceso de forma segura en el contexto de su negocio. Se exigirá autenticación antes de finalizar una compra y para acceder a funciones privadas. Las cuentas desactivadas no podrán operar.
+
+El mecanismo de recuperación de acceso se especificará antes de F03 y funcionará sin notificaciones automáticas.
 
 **Criterio de aceptación:** las credenciales y los mecanismos de recuperación de un tenant no permiten acceder ni cambiar la contraseña de una cuenta de otro tenant, incluso si ambas tienen el mismo correo.
 
@@ -208,9 +212,9 @@ Las condiciones de seguridad son obligatorias desde el inicio. Las metas de rend
 | RN-11 | El cliente solo consulta sus propios pedidos del negocio donde está autenticado. |
 | RN-12 | La cancelación de un pedido pagado no entregado corresponde al administrador y exige registrar la devolución ficticia cuando proceda. El historial se conserva. |
 
-## 8. Decisiones pendientes de validación
+## 8. Especificaciones por concretar
 
-No representan funcionalidades adicionales aprobadas. Resolver antes de implementar los procesos afectados.
+Los siguientes detalles se especifican antes de implementar los procesos correspondientes, dentro del alcance funcional.
 
 | Código | Tema | Pendiente | Relación |
 | --- | --- | --- | --- |
@@ -219,7 +223,7 @@ No representan funcionalidades adicionales aprobadas. Resolver antes de implemen
 | PV-03 | Simulador | Definir tarjetas ficticias, saldos, ámbito de los saldos, vigencia y política de reintentos/expiración de pedidos pendientes. No se requiere elegir una pasarela externa para esta versión. | RF-11, RF-12 |
 | PV-04 | Operación | Validar carga esperada, infraestructura, retención de datos, respaldos y objetivos de recuperación. | RNF-03, RNF-06, RNF-07, RNF-08 |
 
-Cualquier integración futura con un proveedor de pagos real o Sandbox requerirá una decisión nueva y validación de seguridad, recepción de fondos y obligaciones fiscales antes de operar comercialmente.
+La integración con proveedores de pagos reales o Sandbox está fuera del alcance.
 
 ## 9. Flujo general y estados
 
@@ -257,7 +261,7 @@ Los estados de pago no pueden modificarse mediante los controles de atención de
 
 ## 10. Criterios generales de aceptación
 
-- Registrar dos negocios por subdominio y verificar aislamiento de cuentas, catálogo y operaciones.
+- Registrar BOCATTO y el segundo local como negocios independientes por subdominio y verificar aislamiento de cuentas, catálogo y operaciones.
 - Registrar el mismo correo en dos negocios y demostrar autenticación y recuperación independientes.
 - Administrar categorías, productos y cuentas de trabajadores con permisos correctos.
 - Explorar el catálogo, agregar varios productos, revisar el carrito y completar el checkout con los datos de facturación y entrega.
@@ -265,15 +269,15 @@ Los estados de pago no pueden modificarse mediante los controles de atención de
 - Atender un pedido desde Recibido hasta Entregado y consultar su estado con la cuenta del cliente propietario.
 - Comprobar la cancelación administrativa y devolución ficticia sin duplicados, conforme a la política validada.
 - Verificar los RNF, especialmente seguridad, aislamiento, privacidad e integridad.
-- Completar todo el flujo sin módulos de caja, reportes, promociones ni facturación electrónica.
+- Completar todo el flujo sin módulos de caja, reportes, promociones, inventario, notificaciones automáticas ni generación de facturas, incluidas las PDF. La disponibilidad será manual y la confirmación y el seguimiento se consultarán en pantalla.
 
-## 11. Resumen y control del alcance
+## 11. Resumen del alcance
 
 | Tipo | Cantidad |
 | --- | ---: |
 | Requerimientos funcionales vigentes | 16 |
 | Requerimientos no funcionales | 12 |
 | Reglas de negocio | 12 |
-| Decisiones pendientes de validación | 4 |
+| Especificaciones de negocio por concretar | 4 |
 
-Se mantienen RF-01 a RF-14, RF-16 y RF-17. RF-15 (reportes/consulta de ventas) y RF-18 (promociones) quedan retirados, sin reutilizar sus identificadores. La versión 3.0 sustituye la versión 2.0. El alcance se centra en catálogo, carrito, checkout, pago simulado y atención de pedidos, con seguridad y aislamiento multitenant como condiciones transversales.
+El sistema comprende catálogo, carrito, checkout, pago simulado y atención de pedidos, con seguridad y aislamiento multitenant como condiciones transversales. La disponibilidad de productos es manual; la confirmación y el seguimiento se consultan en pantalla. La recuperación de acceso de RF-04 utiliza un mecanismo compatible con la exclusión de notificaciones automáticas, especificado antes de F03.

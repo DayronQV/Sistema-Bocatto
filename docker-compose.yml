@@ -4,7 +4,7 @@ services:
       context: .
       dockerfile: docker/app/Dockerfile
     volumes:
-      - ./src:/var/www/html
+      - ./backend:/var/www/backend
     ports:
       - "8000:8000"
     depends_on:
@@ -27,10 +27,12 @@ services:
 
   vite:
     image: node:22-alpine
-    working_dir: /var/www/html
+    working_dir: /var/www/frontend
+    environment:
+      API_PROXY_TARGET: http://app:8000
     volumes:
-      - ./src:/var/www/html
-      - node_modules:/var/www/html/node_modules
+      - ./frontend:/var/www/frontend
+      - node_modules:/var/www/frontend/node_modules
     ports:
       - "127.0.0.1:5173:5173"
     command: npm run dev
