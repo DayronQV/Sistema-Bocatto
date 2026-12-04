@@ -43,7 +43,9 @@
 - [x] Suite PostgreSQL completa: 144 pruebas y 548 comprobaciones; compilación React correcta.
 - [x] Revisión de escritorio en navegador: catálogo, filtro de categorías, detalle, login y formulario de producto.
 - [x] Carga y edición multipart verificadas contra el servidor local con una imagen de 2,6 MB y CSRF.
-- [ ] Completar la revisión visual móvil y la selección de archivos desde el navegador; la sesión de comprobación se interrumpió.
+- [x] Revisión móvil y tableta en anchos de 320, 390 y 768 píxeles: navegación, catálogo, detalle, listado, categorías y formulario de producto.
+- [x] Selección de PNG, vista previa, guardado, reemplazo y retirada de imagen comprobados desde el navegador, reabriendo el producto después de guardar.
+- [x] Menú lateral cerrado excluido de la navegación accesible y formulario de categorías adaptado al ancho móvil.
 
 ## F05–F08 — Funcionalidades y validación
 

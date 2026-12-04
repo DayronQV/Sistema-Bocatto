@@ -395,6 +395,7 @@ textarea:focus-visible {
 }
 .sidebar-collapsed .admin-sidebar {
   transform: translateX(-100%);
+  visibility: hidden;
 }
 [data-brand="generic"] .admin-sidebar {
   background: linear-gradient(130deg, #263f60, #172b46);
@@ -1692,15 +1693,22 @@ textarea:focus-visible {
   }
 }
 @media (max-width: 760px) {
+  .category-editor .stack-form {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
   .admin-layout {
     padding-left: 0;
   }
   .admin-sidebar {
     width: 252px;
     transform: translateX(-100%);
+    visibility: hidden;
   }
   .mobile-menu-open .admin-sidebar {
     transform: translateX(0);
+    visibility: visible;
   }
   .sidebar-backdrop {
     display: block;
