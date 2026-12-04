@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\Tenant;
+use App\Tenancy\TenantContext;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -10,6 +11,8 @@ use Symfony\Component\HttpFoundation\Response;
 /** Identifica el negocio de la dirección antes de ejecutar una ruta comercial. */
 class ResolveTenant
 {
+    public function __construct(private readonly TenantContext $context) {}
+
     /**
      * Busca el negocio por su subdominio y lo conserva solo durante esta solicitud.
      *
@@ -18,6 +21,7 @@ class ResolveTenant
     public function handle(Request $request, Closure $next): Response
     {
         $request->attributes->remove('tenant');
+        $this->context->clear();
 
         $host = $request->getHost();
         $suffix = '.'.config('tenancy.base_domain');
@@ -41,10 +45,12 @@ class ResolveTenant
         }
 
         $request->attributes->set('tenant', $tenant);
+        $this->context->set($tenant);
 
         try {
             return $next($request);
         } finally {
+            $this->context->clear();
             $request->attributes->remove('tenant');
         }
     }

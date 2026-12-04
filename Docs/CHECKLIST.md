@@ -19,10 +19,10 @@
 
 ## F02 — Base multitenant
 
-- [ ] Implementar tenants y pertenencia de usuarios.
-- [ ] Implementar resolución del tenant.
-- [ ] Implementar aislamiento y pruebas con PostgreSQL.
-- [ ] Implementar autorregistro de negocios.
+- [x] Implementar tenants y pertenencia de usuarios.
+- [x] Implementar resolución del tenant.
+- [x] Implementar aislamiento y pruebas con PostgreSQL, incluidos accesos cruzados, ausencia de contexto y un tercer negocio.
+- [x] Implementar carga inicial de negocios y administradores mediante seeders, sin preguntas interactivas.
 
 ## F03 — Autenticación y permisos
 

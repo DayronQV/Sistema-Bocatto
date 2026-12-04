@@ -17,7 +17,7 @@ Los siguientes puntos afectan al diseño. Las propuestas indicadas no constituye
 | **Carritos simultáneos.** RF-08 exige conservar la selección del visitante, pero no define cómo unirla con un carrito ya existente del cliente. | Establecer la política antes de F05. No descartar ni sumar productos silenciosamente. También debe definirse cómo liberar una selección vinculada a un pedido pendiente de pago. |
 | **PV-04: operación y retención.** No existen metas definitivas de carga, conservación ni recuperación. | Dimensionar índices y respaldos con datos representativos. No programar borrados automáticos de pedidos, usuarios o pagos sin esta especificación. |
 
-Las migraciones actuales de Laravel contienen un correo único global y recuperación indexada solo por correo. Esas reglas no satisfacen cuentas independientes por negocio: deben adaptarse mediante migraciones y lógica de autenticación, sin modificar a ciegas tablas ya utilizadas. El archivo generado para `tenants` contiene únicamente la estructura inicial.
+Las migraciones de `tenants` y `users` definen la pertenencia al negocio y el correo único por tenant. La recuperación de acceso y las tablas auxiliares de autenticación deben respetar esa pertenencia; su adaptación se concreta en F03 conforme a PT-02.
 
 ## 2. Vista general
 
@@ -64,7 +64,7 @@ Todas las entidades comerciales pertenecen a un tenant, aunque el diagrama omita
 | `name` | `varchar(150)` | Nombre comercial no vacío. |
 | `slug` | `varchar(63)` | Único global, minúsculas; identifica el subdominio. |
 
-Validar `slug` con `^[a-z0-9]+(-[a-z0-9]+)*$` y reservar los nombres del dominio central en Laravel. Crear el negocio y su administrador inicial en una sola transacción.
+Validar `slug` con `^[a-z0-9]+(-[a-z0-9]+)*$` y reservar los nombres del dominio central en Laravel. Los datos del negocio y su administrador inicial se definen en seeders y se cargan en una transacción, sin preguntas interactivas. La carga repetida conserva las cuentas y contraseñas existentes. No existe un alta pública de negocios ni un rol de superadministrador en `users`.
 
 ### 4.2. `users` — Cuentas de los tres roles
 
@@ -234,6 +234,11 @@ CREATE UNIQUE INDEX payment_attempts_one_approval
 ```
 
 Las FK evitan asociaciones cruzadas; **no filtran las lecturas ni autorizan usuarios**. Laravel debe establecer el tenant por el host válido, aplicar el contexto a todas las consultas y verificar identidad y propiedad del recurso. No confiar en `tenant_id` recibido del cliente ni en el contenido de un token sin validarlo. Las relaciones Eloquent pueden usar sus IDs simples dentro de ese contexto; las FK compuestas constituyen una protección adicional en PostgreSQL.
+
+`User` utiliza `BelongsToTenant` y `TenantBuilder`: sus consultas se filtran por el
+`TenantContext` actual y las escrituras rechazan pertenencias cruzadas. Los modelos
+comerciales posteriores incorporarán el mismo control. Los seeders utilizan un
+contexto explícito por negocio; el SQL directo no recibe estos filtros automáticamente.
 
 El modelo base no exige RLS ni esquemas por tenant. RLS puede evaluarse como protección adicional con roles y contexto de conexión correctamente configurados; no sustituye autorización ni pruebas de aislamiento.
 

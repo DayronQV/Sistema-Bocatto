@@ -10,7 +10,7 @@ Definir el alcance y los criterios de diseño de una plataforma multitenant de p
 
 | Área | Definición | Referencia |
 | --- | --- | --- |
-| Alta de negocios | Autorregistro desde el dominio central, con creación del negocio y de su administrador inicial en una transacción. No existe un panel de superadministrador. | RF-01 |
+| Alta de negocios | Datos iniciales del negocio y su administrador definidos en seeders y cargados en una transacción, sin preguntas interactivas. El dueño recibe su acceso y credenciales. No existe registro público de negocios ni panel de superadministrador. | RF-01 |
 | Identificación | Cada negocio utiliza un subdominio basado en un slug único. | RF-01, RF-02 |
 | Cuentas | Cada cuenta pertenece a un negocio. El correo normalizado es único dentro de ese negocio y puede repetirse en otros. | RF-03, RF-04 |
 | Acceso al catálogo | El catálogo es público. El checkout y las funciones privadas requieren una cuenta activa del negocio. | RF-04, RF-07, RF-08 |
@@ -33,7 +33,7 @@ Definir el alcance y los criterios de diseño de una plataforma multitenant de p
 - Comunicación mediante API REST, HTTP y JSON. React utiliza Fetch para consultar los endpoints.
 - Una única aplicación backend concentra la lógica de negocio; la presentación corresponde al frontend.
 - Una base PostgreSQL y tablas compartidas, con `tenant_id` en los registros asociados a cada negocio.
-- El alta de otro tenant utiliza la misma estructura sin crear bases, duplicar tablas ni modificar código por negocio.
+- El alta de otro tenant amplía los datos de los seeders y utiliza la misma estructura, sin crear bases, duplicar tablas ni modificar la lógica de la aplicación.
 - Middleware para identificar el tenant, autenticación y autorización de las operaciones privadas.
 - Consultas restringidas, policies y restricciones de integridad para impedir asociaciones y accesos entre negocios.
 - Transacciones y control de concurrencia para evitar pedidos, cobros y devoluciones duplicados.

@@ -21,7 +21,7 @@ Facilitar la compra en línea de comida rápida y la atención de pedidos de cad
 ### 3.1. Incluido
 
 - Operación inicial con dos negocios independientes: BOCATTO y un segundo local con nombre por definir, cada uno tratado como un tenant.
-- Autorregistro de negocios, identificación por subdominio y alta de su administrador inicial.
+- Alta inicial de negocios y administradores mediante seeders con datos definidos en código, e identificación por subdominio.
 - Cuentas independientes por negocio, autenticación, recuperación de acceso y permisos por rol.
 - Administración de categorías, productos, precios, imágenes y disponibilidad manual.
 - Catálogo público, carrito de compras y checkout para clientes autenticados.
@@ -42,10 +42,11 @@ Los pedidos y pagos se conservarán para la operación y su historial. No se req
 
 | Actor | Responsabilidades |
 | --- | --- |
-| Visitante | Consultar el catálogo público de un negocio y acceder al registro o inicio de sesión. |
+| Visitante | Consultar el catálogo público de un negocio y acceder al registro de clientes o inicio de sesión. |
 | Cliente | Comprar en su negocio, gestionar su carrito, completar el checkout, pagar con tarjeta ficticia y consultar sus pedidos. |
-| Administrador del negocio | Registrar su negocio desde el dominio central y administrar las categorías, productos, cuentas de trabajadores y pedidos de su tenant. Puede cancelar pedidos elegibles y gestionar devoluciones simuladas. |
+| Administrador del negocio | Acceder con la cuenta entregada por el proveedor y administrar las categorías, productos, cuentas de trabajadores y pedidos de su tenant. Puede cancelar pedidos elegibles y gestionar devoluciones simuladas. |
 | Trabajador | Consultar los pedidos pagados de su negocio, sus productos y datos de entrega necesarios, y actualizar los estados de atención. |
+| Proveedor de la plataforma | Definir en los seeders los datos iniciales del negocio y su administrador, ejecutar la carga y entregar al dueño su dirección de acceso y credenciales. Es un operador técnico, no un rol de cuenta de negocio. |
 
 El visitante no es un rol de cuenta. Los tres roles autenticados son administrador, trabajador y cliente. El simulador de pagos es un componente interno, no un usuario ni un proveedor externo. No se contempla un panel de superadministrador.
 
@@ -53,11 +54,11 @@ El visitante no es un rol de cuenta. Los tres roles autenticados son administrad
 
 ### 5.1. Gestión multitenant
 
-#### RF-01. Autorregistro e identificación de negocios
+#### RF-01. Alta de negocios por el proveedor e identificación
 
-El sistema deberá permitir registrar un negocio desde el dominio central, solicitando su nombre comercial y los datos de su administrador inicial. Deberá crear el tenant y la cuenta administrativa asociada, asignarle un identificador único y un subdominio basado en su slug, y dirigir al administrador al acceso de su negocio. El alta del negocio y de su administrador deberá ser consistente: si falla una operación, no deberá quedar un registro incompleto.
+El proveedor de la plataforma deberá definir en seeders el nombre comercial y slug de cada negocio y los datos de su administrador inicial. Al ejecutar la carga, el sistema deberá crear el tenant y su cuenta administrativa asociada sin solicitar datos mediante preguntas en la terminal. Cada negocio tendrá un identificador único y un subdominio basado en su slug. El proveedor entregará al dueño la dirección de acceso y sus credenciales por un canal externo al sistema. La carga será transaccional: si falla una operación, no deberá quedar un registro incompleto. Ejecutarla nuevamente no deberá duplicar negocios o cuentas ni restablecer contraseñas existentes. No habrá formulario ni endpoint público para registrar negocios; el registro público de clientes se realiza dentro de cada negocio conforme a RF-03.
 
-**Criterio de aceptación:** BOCATTO y el segundo local se registran de forma independiente, obtienen subdominios diferentes y sus administradores acceden exclusivamente a su propio negocio.
+**Criterio de aceptación:** el proveedor puede dar de alta BOCATTO y el segundo local con administradores y subdominios independientes. El navegador no permite crear negocios mediante una ruta pública; cada administrador utiliza las credenciales entregadas para acceder exclusivamente a su negocio.
 
 #### RF-02. Separación de información y acceso por negocio
 
@@ -191,7 +192,7 @@ Las condiciones de seguridad son obligatorias desde el inicio. Las metas de rend
 | RNF-07 | Respaldo y recuperación | Realizar respaldos periódicos protegidos de los datos y archivos necesarios. Se propone un respaldo diario y una prueba de restauración antes del despliegue. Acordar retención y objetivos de recuperación (PV-04). |
 | RNF-08 | Compatibilidad | Los flujos principales deberán funcionar en navegadores modernos de escritorio y móvil, sin instalaciones adicionales. Verificar en versiones estables acordadas de Chrome, Firefox, Edge y Safari. |
 | RNF-09 | Mantenibilidad | Organizar el código por responsabilidades y documentar instalación, configuración y despliegue. Mantener pruebas automatizadas de autenticación, aislamiento, carrito, pagos y estados. Verificar que una instalación pueda reproducirse con la documentación. |
-| RNF-10 | Capacidad de crecimiento | Permitir incorporar negocios sin desplegar una aplicación independiente ni modificar el código fuente por tenant. Verificar el alta de un negocio adicional sin afectar los existentes. |
+| RNF-10 | Capacidad de crecimiento | Permitir incorporar negocios ampliando sus datos iniciales en seeders, sin desplegar otra aplicación, duplicar tablas ni modificar la lógica de negocio. Verificar el alta de un negocio adicional sin afectar los existentes. |
 | RNF-11 | Seguridad de entradas y aplicación | Validar entradas y archivos en el servidor, proteger contra CSRF, XSS e inyección SQL, limitar formatos y tamaños de imágenes y mantener secretos fuera del repositorio. Probar archivos inválidos, solicitudes manipuladas y acceso a rutas no autorizadas. |
 | RNF-12 | Trazabilidad y verificación de pagos | Registrar acciones relevantes de usuarios, cambios de estado, resultados de pago y devoluciones con tenant, fecha, responsable o referencia interna, sin datos sensibles. El navegador no podrá decidir que un pago fue aprobado. Verificar rechazo de resultados manipulados y consistencia del historial. |
 

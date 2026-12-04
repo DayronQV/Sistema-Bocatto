@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Tenant;
 use App\Models\User;
+use App\Tenancy\TenantContext;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -35,13 +36,14 @@ class TenantUserTest extends TestCase
         (require database_path('migrations/0001_01_01_000000_create_users_table.php'))->up();
         (require database_path('migrations/2026_12_04_173949_create_tenants_table.php'))->up();
         $this->tenantFieldsMigration()->up();
+        app(TenantContext::class)->set(Tenant::factory()->create());
     }
 
     public function test_relationships_return_only_the_users_of_the_business(): void
     {
-        $tenant = Tenant::factory()->create();
+        $tenant = app(TenantContext::class)->get();
         $users = User::factory()->count(2)->for($tenant)->create();
-        User::factory()->create();
+        app(TenantContext::class)->run(Tenant::factory()->create(), fn () => User::factory()->create());
 
         $this->assertEqualsCanonicalizing($users->modelKeys(), $tenant->users->modelKeys());
         $this->assertTrue($users->first()->tenant->is($tenant));
@@ -60,10 +62,14 @@ class TenantUserTest extends TestCase
     public function test_same_email_can_belong_to_different_businesses(): void
     {
         $first = User::factory()->create(['email' => 'ana@example.com']);
-        $second = User::factory()->create(['email' => 'ana@example.com']);
+        $second = app(TenantContext::class)->run(
+            Tenant::factory()->create(),
+            fn () => User::factory()->create(['email' => 'ana@example.com']),
+        );
 
         $this->assertNotSame($first->tenant_id, $second->tenant_id);
-        $this->assertSame(2, User::where('email', 'ana@example.com')->count());
+        $this->assertSame(1, User::where('email', 'ana@example.com')->count());
+        $this->assertSame(2, DB::table('users')->where('email', 'ana@example.com')->count());
     }
 
     public function test_duplicate_email_is_rejected_within_the_same_business(): void
@@ -93,7 +99,7 @@ class TenantUserTest extends TestCase
         $this->expectException(QueryException::class);
         $this->expectExceptionCode($code);
 
-        User::factory()->create(['tenant_id' => $tenantId]);
+        DB::table('users')->insert(User::factory()->raw(['tenant_id' => $tenantId]));
     }
 
     public function test_database_rejects_unnormalized_email_when_model_is_bypassed(): void
@@ -145,7 +151,11 @@ class TenantUserTest extends TestCase
 
     public function test_rollback_refuses_to_restore_global_uniqueness_if_emails_are_shared(): void
     {
-        User::factory()->count(2)->create(['email' => 'ana@example.com']);
+        User::factory()->create(['email' => 'ana@example.com']);
+        app(TenantContext::class)->run(
+            Tenant::factory()->create(),
+            fn () => User::factory()->create(['email' => 'ana@example.com']),
+        );
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('hay correos compartidos entre negocios');

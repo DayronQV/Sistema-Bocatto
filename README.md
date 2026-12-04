@@ -11,8 +11,9 @@ El repositorio contiene dos partes:
 
 React consulta la API mediante HTTP y JSON usando Fetch.
 La página inicial consulta el estado de la API. El endpoint público del negocio
-identifica su subdominio mediante middleware. El registro de negocios, la
-autenticación y el aislamiento de las operaciones privadas siguen pendientes.
+identifica su subdominio mediante middleware. Los negocios y sus administradores
+iniciales se definen en seeders y se cargan sin preguntas. Las consultas de usuarios
+se restringen al negocio actual. La autenticación y los permisos se implementan en F03.
 
 ## Ejecutar el proyecto ya preparado
 
@@ -51,8 +52,8 @@ En una instalación existente se
 conservan `backend/.env`, la clave de aplicación y el volumen PostgreSQL.
 
 Cada usuario requiere un negocio válido y su correo es único dentro de ese negocio.
-La migración de pertenencia requiere una tabla de usuarios vacía; si hay cuentas
-anteriores, deben prepararse y asignarse a negocios antes de aplicar ese cambio.
+La migración de pertenencia requiere una tabla de usuarios vacía; las bases con
+cuentas preexistentes necesitan preparar su asignación a negocios antes de ejecutarla.
 
 ## Comunicación frontend–backend
 
@@ -71,9 +72,15 @@ autenticación, CSRF y configuración de dominios se definirá en F03.
 
 ## Archivos principales
 
-- `backend/routes/api.php`: `GET /api/status` y `GET /api/tenant`.
+- `backend/routes/api.php`: estado público y registro del grupo de rutas de negocio.
+- `backend/routes/tenant.php`: `GET /api/tenant`, solo con un negocio válido.
 - `backend/bootstrap/app.php`: registro de rutas API, middleware y errores JSON.
 - `backend/app/Http/Middleware/ResolveTenant.php`: identifica y valida el negocio por subdominio.
+- `backend/app/Tenancy/TenantContext.php`: conserva y restaura el negocio actual.
+- `backend/app/Tenancy/TenantBuilder.php`: filtra consultas y comprueba escrituras por negocio.
+- `backend/app/Models/Concerns/BelongsToTenant.php`: protege la pertenencia de los modelos comerciales.
+- `backend/database/seeders/TenantSeeder.php`: datos iniciales de negocios y administradores.
+- `backend/database/seeders/DatabaseSeeder.php`: ejecuta la carga de los seeders.
 - `frontend/index.html`: documento de entrada de React.
 - `frontend/src/app.jsx`: arranque de React.
 - `frontend/src/pages/Home.jsx`: página inicial y consulta de estado.
@@ -114,15 +121,69 @@ Detener la vista previa con Ctrl+C y volver a iniciar el desarrollo con
 En producción se debe servir `frontend/dist/` con un servidor web y reenviar
 `/api` a Laravel, o definir un dominio de API y CORS según el despliegue.
 
-F02 prepara la base multitenant y el autorregistro de negocios. El inicio de sesión,
+F02 prepara la base multitenant y la carga inicial de negocios. El inicio de sesión,
 el registro de clientes y la recuperación corresponden a F03; no están implementados.
 
 `GET /api/tenant` devuelve únicamente el nombre y el slug del negocio del host.
 Por ejemplo, `http://bocatto.localhost:5173/api/tenant` requiere un negocio registrado
 con slug `bocatto`. Un subdominio desconocido, reservado o el dominio central
 recibe un error 404 en esta ruta. El contexto del negocio se limpia al terminar
-la solicitud; estas relaciones y el middleware no filtran automáticamente todas
-las consultas comerciales. `/api/status` sigue disponible sin un negocio.
+la solicitud, incluso ante una excepción. `/api/status` sigue disponible sin un negocio.
+
+Los modelos comerciales usan `BelongsToTenant`; actualmente se aplica a `User`.
+Sus consultas Eloquent incluyen `tenant_id` automáticamente, también para conteos,
+búsquedas por ID y resolución de parámetros de rutas. Sin contexto se rechaza la
+operación. Las altas reciben el negocio del contexto y las actualizaciones no
+pueden trasladar registros a otro negocio. Los modelos de catálogo y pedidos
+incorporarán el mismo control cuando se implementen en sus fases.
+
+Los seeders y procesos internos usan `TenantContext::run($tenant, $callback)` para
+trabajar explícitamente con un negocio y restaurar el contexto anterior al terminar.
+`UserFactory` usa ese negocio y requiere que el contexto esté establecido.
+`Tenant` es el registro central sin filtro, consultado antes de identificar el subdominio.
+
+El filtro no se puede desactivar mediante `withoutGlobalScopes()`; las escrituras
+masivas sin comprobaciones, como `upsert`, no están habilitadas para estos modelos.
+El SQL directo (`DB::table`, `getQuery()` o conexiones de base de datos) queda fuera
+de las garantías de Eloquent y no debe usarse para operaciones comerciales.
+La autenticación, los roles y la propiedad de recursos se comprobarán en F03;
+las pruebas de aislamiento no exponen rutas privadas de usuarios en la API real.
+
+## Datos iniciales de negocios y administradores
+
+El proveedor define los datos de cada negocio y su administrador en
+`backend/database/seeders/TenantSeeder.php`. Allí se escriben el nombre, slug y los
+datos de la cuenta inicial. `DatabaseSeeder` llama a ese seeder al ejecutar:
+
+```powershell
+docker compose exec -T app php artisan db:seed --no-interaction
+```
+
+La carga utiliza los datos del archivo y no hace preguntas en la terminal.
+Crea los negocios y sus administradores en una transacción: si falla un guardado,
+se revierte la carga. Cada administrador queda asociado a su negocio mediante
+`tenant_id`, con rol `admin` y estado activo; la contraseña se almacena como hash.
+Repetir la carga no duplica registros ni restablece contraseñas o estados de cuentas
+existentes. Un correo inicial ocupado por una cuenta que no sea administradora
+provoca un error, sin elevar sus permisos.
+
+Los datos incluidos para la práctica son:
+
+| Negocio de demostración | Slug | Correo del administrador |
+| --- | --- | --- |
+| BOCATTO | `bocatto` | `admin@bocatto.example` |
+| Local de demostración | `otro-local` | `admin@otro-local.example` |
+
+La contraseña ficticia de ambas cuentas es `Demo12345!`. El segundo nombre es
+provisional; su nombre comercial definitivo está por definir. Estos datos de
+demostración solo se cargan en los entornos `local` y `testing`.
+
+Para preparar otros negocios se amplía la lista de datos del seeder, conservando
+la misma lógica y las tablas compartidas. El proveedor entrega a cada dueño su
+dirección de acceso y credenciales por un canal externo. No hay registro público
+de negocios, panel de superadministrador ni módulo de contratos o suscripciones.
+Los clientes se registrarán dentro de cada negocio en F03; el administrador
+gestionará las cuentas de trabajadores. El inicio de sesión pertenece a F03.
 
 ## Configuración local
 
@@ -133,9 +194,9 @@ las consultas comerciales. `/api/status` sigue disponible sin un negocio.
 | Frontend de otro negocio de demostración | http://otro-local.localhost:5173 |
 | API local | http://localhost:8000/api/status |
 
-El dominio base es `localhost`. Los subdominios anteriores preparan las
-direcciones de desarrollo; la resolución y el aislamiento de negocios se
-implementan en F02. Mientras tanto muestran la misma página inicial.
+El dominio base es `localhost`. La API resuelve los subdominios de los negocios
+registrados. La base de aislamiento corresponde a F02 y los permisos a F03;
+el frontend todavía muestra la misma página inicial en esos dominios.
 `otro-local` es un identificador de demostración, no el nombre comercial
 definitivo del segundo negocio.
 

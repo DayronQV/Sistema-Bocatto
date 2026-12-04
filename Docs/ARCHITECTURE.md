@@ -113,6 +113,8 @@ La organización multitenant utiliza:
 - Middlewares para identificar y validar el contexto
   del tenant.
 - Consultas Eloquent restringidas al tenant correspondiente.
+- Contexto por solicitud en `TenantContext`, establecido por el middleware y limpiado al terminar.
+- Modelos comerciales con `BelongsToTenant` y `TenantBuilder` para filtrar consultas y verificar escrituras.
 - Policies para controlar el acceso a los recursos.
 
 El registro de un nuevo negocio creará un tenant y sus datos iniciales;
@@ -134,10 +136,13 @@ El aislamiento de datos deberá aplicarse en el servidor
 y no depender únicamente de la interfaz de usuario.
 
 Cada negocio se identificará mediante un subdominio basado
-en un slug único. El dominio central permitirá registrar
-el negocio y su administrador inicial en una transacción;
-no habilitará operaciones privadas de los tenants ni un
-panel de superadministrador.
+en un slug único. El proveedor dará de alta el negocio y su
+administrador inicial mediante datos definidos en seeders,
+cargados en una sola transacción sin preguntas interactivas.
+Entregará al dueño sus credenciales
+y dirección de acceso. No habrá registro público de negocios.
+El dominio central no habilitará operaciones privadas de los
+tenants ni un panel de superadministrador.
 
 Las cuentas serán independientes por negocio. El correo
 normalizado será único dentro de cada tenant y podrá
@@ -158,6 +163,13 @@ de la API REST. No se admitirán operaciones comerciales sin
 tenant válido ni se aceptará libremente el tenant_id enviado
 por el navegador. La pertenencia y los permisos se comprobarán
 en el servidor para todos los roles.
+
+Los procesos internos y seeders establecerán explícitamente el negocio mediante
+`TenantContext::run`, que restaura el contexto al terminar o fallar. `Tenant` se
+mantiene como registro central sin filtro; los modelos de datos de negocio deben
+usar `BelongsToTenant`. Las consultas comerciales no utilizarán SQL directo ni
+desactivarán el filtro. Las rutas que resuelven modelos por ID identificarán el
+tenant antes de ejecutar esa resolución.
 
 ## 5. Organización del código
 

@@ -19,7 +19,7 @@ El alcance excluye notificaciones automáticas y generación de facturas PDF. No
 | Fase | Nombre | Dependencia | Requerimientos principales |
 | --- | --- | --- | --- |
 | F01 | Preparación, arquitectura y entorno | Ninguna | RNF-09, RNF-11; habilitante para todos los RF |
-| F02 | Base multitenant y autorregistro de negocios | F01 | RF-01, RF-02 |
+| F02 | Base multitenant y carga inicial de negocios | F01 | RF-01, RF-02 |
 | F03 | Autenticación, roles y trabajadores | F02 | RF-03, RF-04, RF-16, RF-17 |
 | F04 | Administración y catálogo público | F03 | RF-05, RF-06, RF-07 |
 | F05 | Carrito, checkout y registro del pedido | F04 | RF-08, RF-09, RF-10 |
@@ -44,20 +44,20 @@ Las pruebas y la seguridad se incorporarán en cada fase, no únicamente en F08.
 
 **Criterio de cierre:** el entorno se inicia siguiendo la documentación, Laravel conecta con PostgreSQL, React consulta correctamente la API REST, se compilan los recursos, se ejecuta una prueba básica y no hay secretos versionados. La configuración técnica necesaria para F02 está documentada.
 
-### F02 — Base multitenant y autorregistro de negocios
+### F02 — Base multitenant y carga inicial de negocios
 
 **Objetivo:** permitir que diferentes negocios operen desde subdominios independientes sin compartir sus datos privados.
 
 **Actividades:**
 - Implementar las migraciones base de tenants y usuarios necesarias para el alta administrativa, con slug único y pertenencia al negocio. Aplicar unicidad de correo por tenant desde el inicio.
 - Utilizar una base PostgreSQL y tablas compartidas con `tenant_id`. El alta de negocios no creará bases ni tablas por tenant. Los dos negocios iniciales no serán un límite fijo del sistema.
-- Separar rutas centrales y rutas de negocio; implementar el autorregistro desde el dominio central, creando el tenant y su administrador inicial en una transacción y redirigiendo al subdominio.
+- Separar las rutas públicas de estado de las rutas de negocio. Definir los negocios y sus administradores iniciales en seeders, y cargarlos en una transacción sin preguntas interactivas. Conservar las cuentas y contraseñas existentes al repetir la carga. No exponer un endpoint ni un formulario público de alta de negocios.
 - Implementar la resolución del tenant mediante middleware y organizar su contexto y consultas restringidas según la arquitectura. Resolver y validar el host y limpiar el contexto al finalizar cada solicitud o proceso; no permitir operaciones comerciales sin un tenant válido.
 - Establecer filtros y restricciones de integridad por tenant; derivar `tenant_id` del contexto confiable y no de campos libres del navegador. Incorporar el contexto también a las solicitudes de la API REST.
 - Preparar datos de demostración para los dos negocios independientes: BOCATTO y el segundo local con nombre por definir. Utilizar cuentas ficticias y comprobar el aislamiento inicial entre ambos tenants. No abrir funciones privadas hasta completar los controles de F03.
-- Verificar el alta de un negocio adicional con la misma estructura, sin cambios de código ni creación de otra base de datos, conservando el aislamiento de los existentes.
+- Verificar el alta de un negocio adicional ampliando los datos de los seeders, sin modificar la lógica de la aplicación ni crear otra base de datos, conservando el aislamiento de los existentes.
 
-**Criterio de cierre:** BOCATTO y el segundo local pueden registrarse como negocios independientes, tienen administradores iniciales y subdominios distintos; un alta incompleta se revierte; un tenant desconocido o una solicitud comercial al dominio central se rechaza. Las consultas de prueba no mezclan datos de negocios.
+**Criterio de cierre:** el proveedor puede dar de alta BOCATTO y el segundo local como negocios independientes, con administradores iniciales y subdominios distintos; un alta incompleta se revierte y no existe registro público de negocios. Un tenant desconocido o una solicitud comercial al dominio central se rechaza. Las consultas de prueba no mezclan datos de negocios.
 
 **RNF prioritarios:** RNF-01, RNF-02, RNF-04, RNF-10, RNF-11.
 
@@ -150,7 +150,7 @@ Las pruebas y la seguridad se incorporarán en cada fase, no únicamente en F08.
 
 **Actividades:**
 - Ejecutar pruebas unitarias, funcionales e integración con PostgreSQL, cubriendo todos los criterios de aceptación de `REQUIREMENTS.md`.
-- Probar el flujo completo con BOCATTO y el segundo local como tenants independientes, el mismo correo en ambos, administradores, trabajadores y clientes; incorporar un tercer negocio de prueba para verificar crecimiento sin modificar código.
+- Probar el flujo completo con BOCATTO y el segundo local como tenants independientes, el mismo correo en ambos, administradores, trabajadores y clientes; incorporar un tercer negocio de prueba mediante sus datos iniciales, sin modificar la lógica de la aplicación.
 - Verificar autenticación, recuperación, autorización, aislamiento sin contexto y por solicitudes manipuladas a la API REST, validación de entradas, CSRF, XSS, inyección SQL, privacidad, imágenes, secretos y seguridad de sesiones. Comprobar que el simulador no admite datos bancarios reales.
 - Probar concurrencia, reintentos, fallos parciales, cambios de precios, estados inválidos y devoluciones repetidas; comprobar integridad y trazabilidad.
 - Validar experiencia de compra en español, navegación con teclado, diseño adaptable y navegadores acordados. Realizar pruebas de rendimiento con carga representativa (meta propuesta: p95 de hasta 2 segundos para operaciones habituales del servidor) y registrar resultados.
