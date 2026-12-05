@@ -8,9 +8,9 @@
 
 El proyecto Sistema-Bocatto desarrollará una plataforma web compartida para negocios de comida rápida, como hamburgueserías, pizzerías y locales de salchipapas. El escenario inicial contempla dos negocios independientes: uno llamado BOCATTO y un segundo local cuyo nombre está pendiente de definir. BOCATTO es el nombre de uno de los negocios, no la denominación de toda la plataforma ni de una cadena de sucursales.
 
-Cada negocio será un tenant con su propio subdominio, administrador, trabajadores, catálogo, clientes y pedidos. Cada cliente tendrá una cuenta propia en el negocio donde compra. La información privada de ambos negocios permanecerá separada. El repositorio conserva el nombre Sistema-Bocatto; el escenario inicial de dos negocios no limita la incorporación posterior de otros negocios prevista en RNF-10.
+Cada negocio será un tenant con su propio subdominio, administrador, despachadores, catálogo, clientes y pedidos. Cada cliente tendrá una cuenta propia en el negocio donde compra. La información privada de ambos negocios permanecerá separada. El repositorio conserva el nombre Sistema-Bocatto; el escenario inicial de dos negocios no limita la incorporación posterior de otros negocios prevista en RNF-10.
 
-El cliente podrá explorar el catálogo, agregar productos al carrito, revisar su compra y acceder a una pantalla de finalización de compra (checkout). Allí proporcionará datos de facturación y entrega e ingresará una tarjeta ficticia para realizar un pago simulado. Tras una aprobación, podrá consultar el pedido y su estado. El administrador gestionará el catálogo y las cuentas de trabajadores; el personal autorizado atenderá los pedidos pagados hasta su entrega a domicilio.
+El cliente podrá explorar el catálogo, agregar productos al carrito, revisar su compra y acceder a una pantalla de finalización de compra (checkout). Allí proporcionará datos de facturación y entrega e ingresará una tarjeta ficticia para realizar un pago simulado. Tras una aprobación, podrá consultar el pedido y su estado. El administrador gestionará el catálogo y las cuentas de despachadores; el personal autorizado atenderá los pedidos pagados hasta su entrega a domicilio.
 
 ## 2. Objetivo
 
@@ -22,12 +22,12 @@ Facilitar la compra en línea de comida rápida y la atención de pedidos de cad
 
 - Operación inicial con dos negocios independientes: BOCATTO y un segundo local con nombre por definir, cada uno tratado como un tenant.
 - Alta inicial de negocios y administradores mediante seeders con datos definidos en código, e identificación por subdominio.
-- Cuentas independientes por negocio, autenticación, restablecimiento administrativo de contraseñas y permisos por rol.
+- Cuentas independientes por negocio, autenticación, cambio de contraseña propia y permisos por rol.
 - Administración de categorías, productos, precios, imágenes y disponibilidad manual.
 - Catálogo público, carrito de compras y checkout para clientes autenticados.
 - Registro de datos de facturación y entrega a domicilio gratuita.
 - Pago simulado con tarjetas ficticias y confirmación de compra en pantalla.
-- Gestión de cuentas de trabajadores, atención de pedidos y seguimiento por estados.
+- Gestión de cuentas de despachadores, atención de pedidos y seguimiento por estados.
 
 ### 3.2. Excluido
 
@@ -43,11 +43,11 @@ Los pedidos y pagos se conservarán para la operación y su historial. No se imp
 | --- | --- |
 | Visitante | Consultar el catálogo público de un negocio y acceder al registro de clientes o inicio de sesión. |
 | Cliente | Comprar en su negocio, gestionar su carrito, completar el checkout, pagar con tarjeta ficticia y consultar sus pedidos. |
-| Administrador del negocio | Acceder con la cuenta entregada por el proveedor y administrar las categorías, productos, cuentas de trabajadores y pedidos de su tenant. |
-| Trabajador | Consultar los pedidos pagados de su negocio, sus productos y datos de entrega necesarios, y actualizar los estados de atención. |
+| Administrador del negocio | Acceder con la cuenta entregada por el proveedor y administrar las categorías, productos, cuentas de despachadores y pedidos de su tenant. |
+| Despachador | Consultar los pedidos pagados de su negocio, sus productos y datos de entrega necesarios, y actualizar los estados de atención. |
 | Proveedor de la plataforma | Definir en los seeders los datos iniciales del negocio y su administrador, ejecutar la carga y entregar al dueño su dirección de acceso y credenciales. Es un operador técnico, no un rol de cuenta de negocio. |
 
-El visitante no es un rol de cuenta. Los tres roles autenticados son administrador, trabajador y cliente. El simulador de pagos es un componente interno, no un usuario ni un proveedor externo. No se contempla un panel de superadministrador.
+El visitante no es un rol de cuenta. Los tres roles autenticados son administrador, despachador y cliente. El simulador de pagos es un componente interno, no un usuario ni un proveedor externo. No se contempla un panel de superadministrador.
 
 ## 5. Requerimientos funcionales (RF)
 
@@ -75,23 +75,25 @@ El sistema deberá permitir crear cuentas de clientes en el negocio correspondie
 
 #### RF-04. Autenticación y contraseñas
 
-El sistema deberá permitir que clientes, administradores y trabajadores inicien y cierren sesión en su negocio. Una persona autenticada podrá cambiar su contraseña confirmando la actual. Se exigirá autenticación antes de finalizar una compra y para acceder a funciones privadas. Las cuentas desactivadas no podrán operar.
+El sistema deberá permitir que clientes, administradores y despachadores inicien y cierren sesión en su negocio. Una persona autenticada podrá cambiar su contraseña confirmando la actual. Se exigirá autenticación antes de finalizar una compra y para acceder a funciones privadas. Las cuentas desactivadas no podrán operar.
 
-Solo el administrador podrá restablecer las contraseñas de trabajadores y clientes de su propio negocio, después de verificar su identidad por un canal externo y confirmar su propia contraseña. No habrá formulario público de recuperación ni envío de correos. Esta operación no permite restablecer cuentas administradoras. El restablecimiento invalida las sesiones anteriores de la cuenta afectada.
+No habrá restablecimiento de contraseñas de otras cuentas, formulario público de recuperación ni envío de correos. El cambio de contraseña propia exige conocer la actual y conserva únicamente la sesión en la que se realiza.
 
 Desde el desplegable del perfil se accede a **Mi cuenta** y **Cerrar sesión**. Cada persona autenticada puede editar su propio nombre y correo. Cambiar el correo requiere confirmar la contraseña actual, conserva la sesión actual e invalida las demás. El correo normalizado debe ser único dentro del negocio. La pantalla muestra los datos personales editables y el cambio de contraseña, sin mostrar el negocio ni el estado de la cuenta como campos del perfil.
 
-**Criterio de aceptación:** las credenciales y el restablecimiento administrativo de un tenant no permiten acceder ni cambiar la contraseña de una cuenta de otro tenant, incluso si ambas tienen el mismo correo. Una cuenta desactivada o con contraseña restablecida no conserva acceso mediante sesiones anteriores.
+Al iniciar sesión normalmente, el cliente accede al catálogo, que ocupa la primera opción de su menú lateral. Si inició sesión para continuar una compra o consultar un pedido, vuelve a ese destino permitido. El administrador accede a un panel con el área de contenido en blanco hasta seleccionar una opción. Mi cuenta se abre únicamente al elegirla desde el perfil.
 
-#### RF-16. Administración de cuentas de trabajadores
+**Criterio de aceptación:** las credenciales de un tenant no permiten acceder ni cambiar la contraseña de una cuenta de otro tenant, incluso si ambas tienen el mismo correo. Una cuenta desactivada no conserva acceso mediante sesiones anteriores. Cambiar la contraseña propia invalida las demás sesiones.
 
-El administrador deberá poder crear, consultar, modificar, activar y desactivar cuentas de trabajadores de su negocio. Las credenciales deberán establecerse mediante un procedimiento seguro. El trabajador no podrá concederse privilegios de administrador.
+#### RF-16. Administración de usuarios del personal
 
-**Criterio de aceptación:** una cuenta creada por el administrador accede únicamente a las funciones de trabajador; al desactivarla se bloquean sus operaciones, incluidas las sesiones existentes, sin perder su historial.
+Desde **Usuarios**, el administrador podrá crear, consultar, modificar, activar y desactivar cuentas de administradores y despachadores de su negocio, asignando uno de esos dos roles definidos. Las credenciales iniciales deberán establecerse mediante un procedimiento seguro. Los clientes se registran por separado y no se administran desde esta opción. El despachador no podrá concederse privilegios de administrador.
+
+**Criterio de aceptación:** una cuenta creada accede únicamente a las funciones del rol asignado. Cambiar su rol, correo o estado revoca los accesos anteriores sin perder su historial. Un administrador no puede cambiar su propio rol ni desactivarse desde Usuarios; edita sus datos personales desde Mi cuenta. Las operaciones concurrentes no pueden dejar al negocio sin un administrador activo.
 
 #### RF-17. Control de acceso por roles
 
-El administrador podrá gestionar el catálogo, las cuentas de trabajadores y los pedidos de su negocio. El trabajador solo podrá consultar y atender pedidos pagados, sin modificar productos, precios, usuarios ni resultados de pago. El cliente solo podrá comprar y acceder a sus propios datos y pedidos.
+El administrador podrá gestionar el catálogo, las cuentas de administradores y despachadores y los pedidos de su negocio. El despachador solo podrá consultar y atender pedidos pagados, sin modificar productos, precios, usuarios ni resultados de pago. El cliente solo podrá comprar y acceder a sus propios datos y pedidos.
 
 **Criterio de aceptación:** el servidor rechaza solicitudes directas a funciones que el rol o el tenant no autoricen.
 
@@ -174,7 +176,7 @@ Tras una aprobación, se mostrará una pantalla de «Compra exitosa» o «Pago e
 
 #### RF-13. Gestión de pedidos por negocio
 
-El administrador y el trabajador deberán poder consultar los pedidos pagados de su negocio, su detalle de productos, cantidades y datos necesarios para la entrega, y actualizar el estado conforme al flujo de la sección 9. El trabajador no tendrá acceso a datos fiscales que no necesite ni podrá modificar el pago. Los cambios de estado deberán registrar fecha, usuario y pedido.
+El administrador y el despachador deberán poder consultar los pedidos pagados de su negocio, su detalle de productos, cantidades y datos necesarios para la entrega, y actualizar el estado conforme al flujo de la sección 9. El despachador no tendrá acceso a datos fiscales que no necesite ni podrá modificar el pago. Los cambios de estado deberán registrar fecha, usuario y pedido.
 
 **Criterio de aceptación:** el personal autorizado puede avanzar un pedido pagado hasta su entrega; las transiciones inválidas, los pedidos ajenos y los pedidos sin pago confirmado se rechazan.
 
@@ -182,7 +184,7 @@ El administrador y el trabajador deberán poder consultar los pedidos pagados de
 
 El cliente deberá poder consultar el historial de sus propios pedidos dentro del negocio, incluyendo número, fecha, productos, total, estado de pago y estado de atención. El estado actualizado deberá reflejarse al consultar nuevamente el pedido. No se requiere rastreo GPS ni tiempo real.
 
-**Criterio de aceptación:** al actualizar un trabajador el estado de un pedido, su cliente puede consultarlo; otros clientes o tenants no pueden acceder a él.
+**Criterio de aceptación:** al actualizar un despachador el estado de un pedido, su cliente puede consultarlo; otros clientes o tenants no pueden acceder a él.
 
 ## 6. Requerimientos no funcionales (RNF)
 
@@ -216,7 +218,7 @@ Las condiciones de seguridad son obligatorias desde el inicio. Las metas de rend
 | RN-07 | El estado del pago y el estado de atención son independientes. El personal no puede marcar un pago como aprobado manualmente. |
 | RN-08 | Los datos obligatorios de facturación y entrega se registran antes de procesar el pago. |
 | RN-09 | Cada pedido puede tener como máximo un cobro simulado aprobado; los reintentos no deben duplicar operaciones. |
-| RN-10 | El administrador gestiona solo su negocio; el trabajador atiende pedidos pagados sin administrar usuarios, catálogo ni pagos. |
+| RN-10 | El administrador gestiona solo su negocio; el despachador atiende pedidos pagados sin administrar usuarios, catálogo ni pagos. |
 | RN-11 | El cliente solo consulta sus propios pedidos del negocio donde está autenticado. |
 | RN-12 | Los pedidos pagados siguen el flujo de atención hasta la entrega, sin cancelación ni devolución de saldo. El historial se conserva. |
 
@@ -238,7 +240,7 @@ La integración con proveedores de pagos reales o Sandbox está fuera del alcanc
 4. En el checkout completa los datos de facturación y entrega, revisa el resumen e ingresa los datos de una tarjeta ficticia.
 5. Presiona «Pagar ahora»; el servidor valida la compra, registra el pedido pendiente y procesa el pago simulado.
 6. Si se aprueba, se descuenta el saldo ficticio y se muestra la confirmación de compra exitosa; el pedido queda Recibido. Si falla, se informa el resultado y se conserva la posibilidad de reintento sin cobro duplicado.
-7. El trabajador o administrador consulta el pedido pagado y actualiza su estado hasta la entrega.
+7. El despachador o administrador consulta el pedido pagado y actualiza su estado hasta la entrega.
 8. El cliente consulta el estado y el historial de sus pedidos.
 
 ### 9.1. Estados de atención
@@ -265,8 +267,8 @@ Los estados de pago no pueden modificarse mediante los controles de atención de
 ## 10. Criterios generales de aceptación
 
 - Registrar BOCATTO y el segundo local como negocios independientes por subdominio y verificar aislamiento de cuentas, catálogo y operaciones.
-- Registrar el mismo correo en dos negocios y demostrar autenticación independiente y restablecimiento administrativo limitado al negocio.
-- Administrar categorías, productos y cuentas de trabajadores con permisos correctos.
+- Registrar el mismo correo en dos negocios y demostrar autenticación y cambios de contraseña propia independientes.
+- Administrar categorías, productos y cuentas de despachadores con permisos correctos.
 - Explorar el catálogo, agregar varios productos, revisar el carrito y completar el checkout con los datos de facturación y entrega.
 - Probar pagos ficticios aprobados y rechazados, saldo insuficiente, vencimiento, duplicados y concurrencia; verificar confirmación de compra y ausencia de cobros reales.
 - Atender un pedido desde Recibido hasta Entregado y consultar su estado con la cuenta del cliente propietario.
@@ -282,4 +284,4 @@ Los estados de pago no pueden modificarse mediante los controles de atención de
 | Reglas de negocio | 12 |
 | Especificaciones de negocio por concretar | 1 |
 
-El sistema comprende catálogo, carrito, checkout, pago simulado y atención de pedidos, con seguridad y aislamiento multitenant como condiciones transversales. La disponibilidad de productos es manual; la confirmación y el seguimiento se consultan en pantalla. La recuperación de acceso de RF-04 utiliza un mecanismo compatible con la exclusión de notificaciones automáticas, especificado antes de F03.
+El sistema comprende catálogo, carrito, checkout, pago simulado y atención de pedidos, con seguridad y aislamiento multitenant como condiciones transversales. La disponibilidad de productos es manual; la confirmación y el seguimiento se consultan en pantalla. RF-04 permite cambiar la contraseña propia confirmando la actual; no incluye recuperación ni restablecimiento de otras cuentas.

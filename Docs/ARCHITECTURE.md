@@ -81,8 +81,8 @@ recordatoria de 30 días.
 
 El tenant se resuelve antes de cookies, sesión y resolución de modelos.
 Los middleware comprueban cuenta activa, tenant, versión de acceso y rol;
-`UserPolicy` restringe los recursos administrables. Cambiar el estado o
-restablecer una contraseña incrementa `users.auth_version` y rota el token
+`UserPolicy` restringe los recursos administrables. Cambiar el estado, el correo o
+la contraseña de una cuenta incrementa `users.auth_version` y rota el token
 recordatorio. Las sesiones anteriores se rechazan incluso tras reactivar
 la cuenta. Al cambiar la contraseña propia se conserva la sesión actual.
 
@@ -93,9 +93,9 @@ bloqueo del usuario, rota el token recordatorio e incrementa `auth_version`.
 Se renueva la sesión actual y se rechazan las demás. React actualiza los datos
 visibles con la respuesta y renueva el token CSRF antes de la siguiente escritura.
 
-Solo el administrador restablece contraseñas de trabajadores y clientes
-de su negocio, confirmando su propia contraseña y verificando identidad
-por un canal externo. No existe recuperación pública ni envío de correos.
+Cada persona puede cambiar únicamente su propia contraseña, confirmando la
+actual. No existe restablecimiento de contraseñas de otras cuentas,
+recuperación pública ni envío de correos.
 
 En desarrollo, React se sirve en el puerto 5173 y Laravel en el
 8000. El proxy de Vite reenvía `/api` a Laravel, conservando el
@@ -170,15 +170,24 @@ tenants ni un panel de superadministrador.
 Las cuentas serán independientes por negocio. El correo
 normalizado será único dentro de cada tenant y podrá
 repetirse en otros negocios. El registro, la autenticación,
-el restablecimiento administrativo y las sesiones deberán respetar
+la edición del perfil y las sesiones deberán respetar
 esa separación.
 
-Los roles autenticados serán administrador, trabajador
-y cliente. El administrador gestionará catálogo, trabajadores
-y pedidos; el trabajador solo consultará y atenderá pedidos
+Los roles autenticados serán administrador, despachador
+y cliente. El administrador gestionará catálogo, usuarios del personal
+y pedidos; el despachador solo consultará y atenderá pedidos
 pagados; el cliente solo podrá comprar y consultar sus
 propios datos y pedidos. El catálogo será público, pero
 el checkout requerirá una cuenta activa del negocio.
+
+Usuarios (`/admin/usuarios` en React y `/api/users` en la API) administra
+solo administradores y despachadores, con roles definidos y sin gestionar
+clientes. Los cambios de personal se serializan por negocio mediante un
+bloqueo del tenant, seguido de la comprobación actual del administrador y
+el bloqueo de la cuenta editada. Un administrador no puede modificar su
+propio acceso en este módulo. Cambiar rol, correo o estado revoca sesiones
+y cookies recordatorias anteriores. El registro público continúa creando
+únicamente clientes.
 
 El contexto del tenant deberá validarse y limpiarse en cada
 solicitud o proceso que lo utilice, incluidas las solicitudes
@@ -411,11 +420,11 @@ Se registrarán referencias, tenant, pedido, importe,
 fecha y resultado, sin datos sensibles de tarjeta.
 
 Los estados de pago y atención se mantendrán separados.
-El administrador y el trabajador podrán avanzar pedidos
+El administrador y el despachador podrán avanzar pedidos
 pagados por Recibido → En preparación → En camino → Entregado,
 registrando fecha y usuario. El cliente consultará el estado
 de sus propios pedidos, sin exigir GPS ni tiempo real.
-El trabajador accederá solo a los datos necesarios para
+El despachador accederá solo a los datos necesarios para
 la atención y entrega, sin modificar pagos ni acceder a
 datos fiscales innecesarios.
 
@@ -439,7 +448,7 @@ Se priorizarán las pruebas de:
 - Verificación de pagos.
 - Integridad de las operaciones.
 - Cuentas con el mismo correo en negocios distintos,
-  restablecimiento administrativo y bloqueo de cuentas desactivadas.
+  cambio de contraseña propia y bloqueo de cuentas desactivadas.
 - Conservación del carrito al autenticarse y rechazo
   de precios manipulados o productos de otro negocio.
 - Aprobación y rechazo de tarjetas ficticias, concurrencia,
@@ -474,8 +483,8 @@ verificar las restricciones y el aislamiento de datos.
 - No se implementarán notificaciones automáticas por correo, SMS,
   push ni centro de notificaciones. Tampoco jobs o colas para esos
   procesos excluidos. La confirmación y el seguimiento se consultan
-  en pantalla. El restablecimiento de contraseñas corresponde únicamente
-  al administrador del negocio, sin recuperación pública.
+  en pantalla. No habrá recuperación de contraseñas ni restablecimiento de
+  acceso por el administrador; solo cambio propio con la contraseña actual.
 - La disponibilidad de productos será manual, sin conteo de stock,
   movimientos de inventario ni reservas o descuentos de existencias.
 - No habrá retiro en local, cargos de envío, gestión

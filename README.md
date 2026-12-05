@@ -14,7 +14,7 @@ La página inicial consulta el estado de la API. El endpoint público del negoci
 identifica su subdominio mediante middleware. Los negocios y sus administradores
 iniciales se definen en seeders y se cargan sin preguntas. Las consultas de usuarios
 se restringen al negocio actual. La autenticación, los roles y la administración
-de trabajadores están implementados mediante la API y formularios React.
+de despachadores están implementados mediante la API y formularios React.
 El catálogo permite preparar un carrito y registrar pedidos pendientes de pago,
 con datos de entrega e historial propio del cliente.
 
@@ -89,7 +89,7 @@ organización con HTTPS y cookies Secure. CORS no permite otros orígenes.
 ## Archivos principales
 
 - `backend/routes/api.php`: estado público y registro del grupo de rutas de negocio.
-- `backend/routes/tenant.php`: información del negocio, autenticación y gestión de trabajadores.
+- `backend/routes/tenant.php`: información del negocio, autenticación y gestión de despachadores.
 - `backend/bootstrap/app.php`: registro de rutas API, middleware y errores JSON.
 - `backend/app/Http/Middleware/ResolveTenant.php`: identifica y valida el negocio por subdominio.
 - `backend/app/Tenancy/TenantContext.php`: conserva y restaura el negocio actual.
@@ -101,8 +101,7 @@ organización con HTTPS y cookies Secure. CORS no permite otros orígenes.
 - `backend/app/Http/Controllers/CatalogController.php`: consulta pública del menú.
 - `backend/app/Services/CatalogImages.php`: almacenamiento y lectura de imágenes por negocio.
 - `backend/app/Http/Controllers/AuthController.php`: sesión, registro y contraseña propia.
-- `backend/app/Http/Controllers/WorkerController.php`: administración de trabajadores.
-- `backend/app/Http/Controllers/AdminPasswordController.php`: restablecimiento administrativo.
+- `backend/app/Http/Controllers/StaffUserController.php`: administración de usuarios del personal.
 - `backend/app/Policies/UserPolicy.php`: permisos sobre cuentas del negocio.
 - `backend/app/Services/ShoppingCart.php`: propietario, selección y elección entre carritos.
 - `backend/app/Services/CartSummary.php`: disponibilidad e importes calculados en centavos.
@@ -184,6 +183,10 @@ Las cuentas autenticadas acceden a `/cuenta` y pueden cambiar su contraseña
 confirmando la actual. «Mantener sesión iniciada» usa una cookie de 30 días.
 
 El perfil de la barra superior despliega **Mi cuenta** y **Cerrar sesión**.
+Al iniciar sesión normalmente, los clientes entran a **Catálogo**, la primera
+opción de su menú lateral. Si estaban continuando una compra o consultando un
+pedido, regresan a ese destino. Los administradores entran a `/admin`: el panel
+conserva su menú y perfil, con el área de contenido en blanco hasta elegir una opción.
 En **Mi cuenta** se editan el nombre y el correo propios; el nombre visible se
 actualiza al guardar. Cambiar el correo requiere la contraseña actual, mantiene
 la sesión actual y revoca las demás. El correo sigue siendo único por negocio.
@@ -194,15 +197,18 @@ catálogo, carrito, checkout, pago e historial. La opción actual queda marcada;
 en móvil el mismo menú se abre con el botón lateral. El catálogo de visitantes
 mantiene su presentación pública.
 
-El administrador dispone de `/admin/trabajadores` para crear, consultar, editar,
-activar y desactivar trabajadores. En `/admin/restablecer` puede restablecer
-contraseñas de trabajadores y clientes de su negocio: verifica la identidad por
-un canal externo e introduce su propia contraseña para confirmar. No permite
-restablecer otra cuenta administradora ni habilita una cuenta desactivada.
-No hay recuperación pública, correos, acceso con Google ni registro de negocios.
+El administrador dispone de `/admin/usuarios` para crear, consultar, editar,
+activar y desactivar administradores y despachadores de su propio negocio.
+Al crear o editar una cuenta se elige su rol; la tabla muestra rol y estado.
+Los clientes se registran por separado y no aparecen en esta gestión.
+La cuenta conectada se edita desde **Mi cuenta**: no puede cambiar su propio
+rol ni desactivarse en Usuarios, para conservar acceso administrativo.
+Cada persona cambia su propia contraseña
+desde **Mi cuenta**, confirmando la actual. No hay restablecimiento de contraseñas
+de otras cuentas, recuperación pública, correos, acceso con Google ni registro de negocios.
 
-Desactivar, reactivar o cambiar el correo de un trabajador y restablecer una
-contraseña revoca las sesiones y cookies recordatorias anteriores de esa cuenta.
+Cambiar el rol, el correo o el estado de una cuenta del personal revoca las sesiones
+y cookies recordatorias anteriores de esa cuenta.
 Cambiar la contraseña propia conserva solo la sesión actual. El servidor valida
 permisos y pertenencia; ocultar botones en React no sustituye esos controles.
 
@@ -216,8 +222,7 @@ Solo se muestra en ese negocio; los demás utilizan una presentación genérica.
 | `POST /auth/login`, `POST /auth/register` | Público, con CSRF y límite de intentos |
 | `GET /auth/me`, `POST /auth/logout`, `PUT /auth/password` | Cuenta activa del negocio |
 | `PATCH /auth/profile` | Cuenta activa: edita nombre y correo propios; cambiar correo exige contraseña actual |
-| `GET /workers`, `POST /workers`, `GET /workers/{worker}`, `PATCH /workers/{worker}` | Administrador |
-| `POST /admin/password-resets` | Administrador, confirmando su contraseña |
+| `GET /users`, `POST /users`, `GET /users/{user}`, `PATCH /users/{user}` | Administrador: personal de su negocio con rol Administrador o Despachador |
 
 `GET /api/tenant` devuelve únicamente el nombre y el slug del negocio del host.
 Por ejemplo, `http://bocatto.localhost:5173/api/tenant` requiere un negocio registrado
@@ -249,9 +254,15 @@ los productos o categorías desactivados no aparecen en el menú público.
 
 El administrador gestiona `/admin/categorias`, `/admin/productos` y
 `/admin/productos/nuevo`. Puede editar productos, cambiar disponibilidad y
-retirar categorías o productos sin borrar sus registros. Los trabajadores y
+retirar categorías o productos sin borrar sus registros. Los despachadores y
 clientes no pueden administrar el menú. Cada producto debe usar una categoría
 de su negocio; una clave foránea compuesta también lo garantiza en PostgreSQL.
+
+El administrador administra su catálogo desde **Productos** y **Categorías**,
+sin una opción adicional de catálogo en su menú. Al abrir `/` o `/catalogo`
+con esa sesión se muestra el panel vacío; los productos se abren desde su opción.
+Los visitantes
+y clientes conservan el catálogo de consulta y compra.
 
 La disponibilidad es manual, sin inventario. Los controles de promociones,
 reportes y notificaciones no forman parte del catálogo.
@@ -436,7 +447,7 @@ la misma lógica y las tablas compartidas. El proveedor entrega a cada dueño su
 dirección de acceso y credenciales por un canal externo. No hay registro público
 de negocios, panel de superadministrador ni módulo de contratos o suscripciones.
 Los clientes se registran dentro de cada negocio; el administrador gestiona
-las cuentas de trabajadores desde su interfaz.
+las cuentas de administradores y despachadores desde Usuarios.
 
 ## Configuración local
 

@@ -28,8 +28,8 @@
 
 - [x] Sesiones por negocio, cookies por host y protección CSRF.
 - [x] Login, logout, registro exclusivo de clientes, cambio propio de contraseña y permisos por rol.
-- [x] Restablecimiento exclusivo por el administrador para trabajadores y clientes de su negocio, sin recuperación pública.
-- [x] Crear, consultar, editar, activar y desactivar trabajadores; revocar accesos anteriores.
+- [x] Sin recuperación pública ni restablecimiento de contraseñas de otras cuentas.
+- [x] Usuarios del personal: crear, consultar, editar, activar y desactivar administradores y despachadores; asignar rol y revocar accesos anteriores. Proteger la cuenta del administrador conectado.
 - [x] Login React basado en la referencia de BOCATTO, con recurso gráfico exclusivo y diseño adaptable.
 - [x] Pruebas PostgreSQL de autenticación, permisos, sesiones e intentos cruzados; compilación y flujos principales revisados en navegador.
 

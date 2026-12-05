@@ -14,9 +14,9 @@ Definir el alcance y los criterios de diseño de una plataforma multitenant de p
 | Identificación | Cada negocio utiliza un subdominio basado en un slug único. | RF-01, RF-02 |
 | Cuentas | Cada cuenta pertenece a un negocio. El correo normalizado es único dentro de ese negocio y puede repetirse en otros. | RF-03, RF-04 |
 | Acceso al catálogo | El catálogo es público. El checkout y las funciones privadas requieren una cuenta activa del negocio. | RF-04, RF-07, RF-08 |
-| Roles | Administrador, trabajador y cliente. El administrador gestiona las cuentas de trabajadores de su negocio. | RF-16, RF-17 |
+| Roles | Administrador, despachador y cliente. Desde Usuarios, el administrador gestiona solo al personal de su negocio y asigna los roles Administrador o Despachador. No puede desactivarse ni cambiar su propio rol; los clientes se registran por separado. | RF-16, RF-17 |
 | Autenticación | Sesiones Laravel, cookie HttpOnly por host y SameSite=Lax; escrituras protegidas por CSRF. React y la API comparten origen. Mantener sesión utiliza una cookie recordatoria de 30 días. | RF-04, RNF-01 |
-| Contraseñas | Cambio propio con contraseña actual. Solo el administrador restablece contraseñas de trabajadores y clientes de su negocio, confirmando su propia contraseña y verificando la identidad externamente. Sin recuperación pública ni correos. Las sesiones anteriores quedan invalidadas. | RF-04, RF-16 |
+| Contraseñas | Cambio propio con contraseña actual, conservando únicamente la sesión actual. Sin restablecimiento de contraseñas de otras cuentas, recuperación pública ni correos. | RF-04 |
 | Catálogo | Categorías y productos con nombre, descripción, precio, imagen y disponibilidad manual. Las variedades se representan como productos independientes. | RF-05, RF-06, RF-07 |
 | Carrito | Varios productos, edición de cantidades, eliminación y total calculado en el servidor. Cada carrito pertenece a un negocio. Al autenticarse, el cliente elige entre la selección de visitante y la guardada si ambas contienen productos. | RF-08, RF-10 |
 | Entrega | Exclusivamente a domicilio y gratuita. Se solicitan celular, dirección y referencia, sin campo de ciudad. El personal coordina la entrega fuera del sistema. | RF-09, RF-13 |
@@ -26,7 +26,7 @@ Definir el alcance y los criterios de diseño de una plataforma multitenant de p
 | Confirmación | Una aprobación habilita el pedido como Recibido y muestra el número, resumen y total de la compra en pantalla. El saldo ficticio se descuenta una sola vez. | RF-12 |
 | Tarjetas de demostración | Diez tarjetas compartidas exclusivamente en BOCATTO, sin asignación a clientes: cinco con saldo inicial de USD 100 y cinco con USD 0. Titular CLIENTE DE PRUEBA, vencimiento 12/35 y CVV ficticio 123. Repetir el seeder conserva los saldos actuales; los demás negocios no reciben estas tarjetas. | RF-11 |
 | Vigencia y reintentos | Cada pendiente vence a las 24 horas desde su creación y admite tres intentos procesados. Repetir una misma clave devuelve su resultado sin consumir otro intento. Un formulario inválido no crea un intento; las solicitudes se limitan además a cinco por minuto y cliente. | RF-10, RF-11, RF-12 |
-| Atención | Recibido → En preparación → En camino → Entregado. El administrador y trabajador actualizan el estado de pedidos pagados; el cliente consulta los propios. | RF-13, RF-14 |
+| Atención | Recibido → En preparación → En camino → Entregado. El administrador y despachador actualizan el estado de pedidos pagados; el cliente consulta los propios. | RF-13, RF-14 |
 | Contexto comercial | Interfaz en español, moneda USD y zona horaria America/Guayaquil. | RN-05, RNF-05 |
 | Negocios independientes | BOCATTO y cada local tienen sus propios usuarios, catálogo, carritos, pedidos y pagos. Los locales son tenants, no sucursales de BOCATTO. | RF-01, RF-02, RNF-10 |
 
@@ -49,7 +49,7 @@ Definir el alcance y los criterios de diseño de una plataforma multitenant de p
 - Rechazar operaciones comerciales sin tenant válido. Establecer y limpiar el contexto en cada solicitud y proceso.
 - Obtener `tenant_id` del contexto confiable del servidor; no aceptarlo como un identificador libre del navegador.
 - Comprobar identidad, pertenencia, rol y acceso al recurso en cada operación privada.
-- Aislar autenticación, restablecimiento administrativo y credenciales por negocio, incluso cuando se repite un correo.
+- Aislar autenticación, cambios de contraseña propia y credenciales por negocio, incluso cuando se repite un correo.
 - Registrar los resultados de pagos mediante referencias internas y datos enmascarados. No guardar números completos o CVV en pedidos, pagos, logs, sesiones o respuestas.
 - Verificar el aislamiento mediante pruebas de lectura y escritura cruzadas y solicitudes sin contexto.
 

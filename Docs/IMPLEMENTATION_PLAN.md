@@ -20,7 +20,7 @@ El alcance excluye notificaciones automáticas, generación de facturas PDF, can
 | --- | --- | --- | --- |
 | F01 | Preparación, arquitectura y entorno | Ninguna | RNF-09, RNF-11; habilitante para todos los RF |
 | F02 | Base multitenant y carga inicial de negocios | F01 | RF-01, RF-02 |
-| F03 | Autenticación, roles y trabajadores | F02 | RF-03, RF-04, RF-16, RF-17 |
+| F03 | Autenticación, roles y usuarios del personal | F02 | RF-03, RF-04, RF-16, RF-17 |
 | F04 | Administración y catálogo público | F03 | RF-05, RF-06, RF-07 |
 | F05 | Carrito, checkout y registro del pedido | F04 | RF-08, RF-09, RF-10 |
 | F06 | Pagos simulados y confirmación | F05 | RF-11, RF-12 |
@@ -61,20 +61,20 @@ Las pruebas y la seguridad se incorporarán en cada fase, no únicamente en F08.
 
 **RNF prioritarios:** RNF-01, RNF-02, RNF-04, RNF-10, RNF-11.
 
-### F03 — Autenticación, roles y cuentas de trabajadores
+### F03 — Autenticación, roles y usuarios del personal
 
-**Objetivo:** establecer identidades independientes y permisos de administrador, trabajador y cliente.
+**Objetivo:** establecer identidades independientes y permisos de administrador, despachador y cliente.
 
 **Actividades:**
 - Implementar el registro de clientes, inicio y cierre de sesión mediante endpoints de la API REST y formularios React, respetando el tenant actual. El registro público asigna solo el rol cliente. Permitir el mismo correo en negocios diferentes, nunca duplicado dentro del mismo negocio.
-- Implementar cambio de contraseña con confirmación de la actual. Permitir únicamente al administrador restablecer contraseñas de trabajadores y clientes de su negocio, confirmando su propia contraseña y verificando la identidad por un canal externo. No incluir recuperación pública ni notificaciones automáticas.
+- Implementar únicamente cambio de contraseña propia con confirmación de la actual. No incluir restablecimiento de contraseñas de otras cuentas, recuperación pública ni notificaciones automáticas.
 - Permitir editar el nombre y correo propios desde **Mi cuenta**, accesible en el desplegable del perfil junto con **Cerrar sesión**. Confirmar la contraseña actual al cambiar el correo, comprobar su unicidad por tenant y revocar las demás sesiones. Actualizar el nombre visible al guardar; no mostrar negocio ni estado de cuenta entre los campos personales.
 - Autenticar la API mediante sesiones de Laravel y cookies HttpOnly, SameSite=Lax y limitadas al host. React y `/api` comparten origen mediante el proxy o servidor web. Proteger escrituras con CSRF, limitar intentos, almacenar contraseñas como hash y rechazar cuentas desactivadas. La opción de mantener sesión utiliza una cookie recordatoria de 30 días. No almacenar credenciales de acceso en localStorage ni habilitar CORS para otros orígenes.
-- Invalidar sesiones anteriores al restablecer contraseñas o cambiar el estado de una cuenta; al cambiar la propia contraseña, conservar únicamente la sesión actual. Mantener credenciales y sesiones independientes por tenant.
+- Invalidar sesiones anteriores al cambiar el estado de una cuenta; al cambiar la propia contraseña, conservar únicamente la sesión actual. Mantener credenciales y sesiones independientes por tenant.
 - Implementar autorización de servidor por tenant y rol mediante middleware y policies, incluidas solicitudes de la API REST y acceso directo a recursos. Definir las rutas y páginas React básicas de cada rol.
-- Implementar creación, consulta, edición, activación y desactivación de trabajadores por el administrador, con establecimiento seguro de credenciales. Impedir escalamiento de privilegios y bloquear operaciones de sesiones desactivadas.
+- Implementar Usuarios para crear, consultar, editar, activar y desactivar administradores y despachadores del negocio, asignando uno de esos dos roles. Excluir las cuentas de clientes de este módulo. Impedir cambiar el propio rol o desactivar la propia cuenta; ordenar las modificaciones concurrentes y verificar de nuevo los permisos del actor antes de guardar. Revocar sesiones al cambiar rol, correo o estado.
 
-**Criterio de cierre:** un mismo correo funciona con credenciales independientes en dos negocios; el restablecimiento administrativo afecta solo a su negocio. No existen accesos cruzados ni escalamiento de roles. El administrador crea, edita y desactiva trabajadores; estos no administran catálogo, usuarios ni pagos. Desactivar una cuenta o restablecer su contraseña invalida sus sesiones anteriores. Los formularios React permiten verificar estos flujos.
+**Criterio de cierre:** un mismo correo funciona con credenciales independientes en dos negocios. No existen accesos cruzados ni escalamiento de roles no autorizado. El administrador gestiona cuentas de administradores y despachadores desde Usuarios; los despachadores no administran catálogo, usuarios ni pagos. Los cambios de rol, correo o estado invalidan los accesos anteriores y el negocio conserva un administrador activo. Cambiar la contraseña propia conserva únicamente la sesión actual. Los formularios React permiten verificar estos flujos.
 
 **RNF prioritarios:** RNF-01, RNF-02, RNF-03, RNF-09, RNF-11, RNF-12.
 
@@ -89,7 +89,7 @@ Las pruebas y la seguridad se incorporarán en cada fase, no únicamente en F08.
 - Construir las interfaces administrativas y el catálogo público con React, Tailwind y solicitudes a la API. Organizar productos por categorías y mostrar sus datos vigentes; impedir selección de productos no disponibles.
 - Preparar datos ficticios de comida rápida para BOCATTO y el segundo local, manteniendo separados sus catálogos.
 
-**Criterio de cierre:** el administrador gestiona exclusivamente su catálogo; un visitante puede navegar sin cuenta y no puede seleccionar productos agotados o ajenos. El trabajador no puede modificar productos. Las imágenes inválidas y los precios no válidos se rechazan.
+**Criterio de cierre:** el administrador gestiona exclusivamente su catálogo; un visitante puede navegar sin cuenta y no puede seleccionar productos agotados o ajenos. El despachador no puede modificar productos. Las imágenes inválidas y los precios no válidos se rechazan.
 
 **RNF prioritarios:** RNF-02, RNF-04, RNF-05, RNF-06, RNF-08, RNF-11.
 
@@ -133,7 +133,7 @@ Las pruebas y la seguridad se incorporarán en cada fase, no únicamente en F08.
 **Objetivo:** completar el ciclo operativo del pedido y permitir al cliente consultar su progreso.
 
 **Actividades:**
-- Implementar la lista operativa y detalle de pedidos pagados del administrador y trabajador de cada negocio. Mostrar al trabajador solo productos, cantidades y datos de entrega necesarios; restringir datos fiscales.
+- Implementar la lista operativa y detalle de pedidos pagados del administrador y despachador de cada negocio. Mostrar al despachador solo productos, cantidades y datos de entrega necesarios; restringir datos fiscales.
 - Implementar transiciones de atención: Recibido → En preparación → En camino → Entregado. Registrar fecha, usuario y pedido de cada cambio, y mantener separados los estados de pago y atención.
 - Implementar historial y detalle de pedidos propios del cliente, mostrando estado de pago y atención actualizado al volver a consultar. No requerir GPS ni tiempo real.
 
@@ -149,8 +149,8 @@ Las pruebas y la seguridad se incorporarán en cada fase, no únicamente en F08.
 
 **Actividades:**
 - Ejecutar pruebas unitarias, funcionales e integración con PostgreSQL, cubriendo todos los criterios de aceptación de `REQUIREMENTS.md`.
-- Probar el flujo completo con BOCATTO y el segundo local como tenants independientes, el mismo correo en ambos, administradores, trabajadores y clientes; incorporar un tercer negocio de prueba mediante sus datos iniciales, sin modificar la lógica de la aplicación.
-- Verificar autenticación, restablecimiento administrativo, autorización, aislamiento sin contexto y por solicitudes manipuladas a la API REST, validación de entradas, CSRF, XSS, inyección SQL, privacidad, imágenes, secretos y seguridad de sesiones. Comprobar que el simulador no admite datos bancarios reales.
+- Probar el flujo completo con BOCATTO y el segundo local como tenants independientes, el mismo correo en ambos, administradores, despachadores y clientes; incorporar un tercer negocio de prueba mediante sus datos iniciales, sin modificar la lógica de la aplicación.
+- Verificar autenticación, cambio de contraseña propia, autorización, aislamiento sin contexto y por solicitudes manipuladas a la API REST, validación de entradas, CSRF, XSS, inyección SQL, privacidad, imágenes, secretos y seguridad de sesiones. Comprobar que el simulador no admite datos bancarios reales.
 - Probar concurrencia, reintentos, fallos parciales, cambios de precios y estados inválidos; comprobar integridad y trazabilidad.
 - Validar experiencia de compra en español, navegación con teclado, diseño adaptable y navegadores acordados. Realizar pruebas de rendimiento con carga representativa (meta propuesta: p95 de hasta 2 segundos para operaciones habituales del servidor) y registrar resultados.
 - Configurar respaldos protegidos y ensayar restauración (frecuencia diaria propuesta); revisar la configuración de despliegue, HTTPS si corresponde y ausencia de secretos en el repositorio.
@@ -182,7 +182,7 @@ No se considerará completa una fase si sus pruebas de aislamiento o seguridad a
 | ID | Resolver antes de | Tema |
 | --- | --- | --- |
 | PT-01 | F01 / antes de F02 | Versiones compatibles, subdominios locales, cookies y puertos. |
-| PT-02 | F03 | Sesiones Laravel con cookies por host, CSRF y mismo origen; restablecimiento exclusivo por el administrador, sin recuperación pública ni notificaciones. |
+| PT-02 | F03 | Sesiones Laravel con cookies por host, CSRF y mismo origen; cambio de contraseña propia confirmando la actual, sin recuperación, restablecimiento de otras cuentas ni notificaciones. |
 | PV-04 | F01 para planificación; antes de F08 para aceptación | Infraestructura, carga, retención, respaldo y recuperación; concretar antes los requisitos que afecten la recopilación de datos. |
 
 El simulador de pagos es interno y utiliza datos ficticios. Las especificaciones de cada fase deben ser coherentes con los requerimientos y la arquitectura.

@@ -12,7 +12,7 @@ Los siguientes puntos afectan al diseño. Las propuestas indicadas no constituye
 | --- | --- |
 | **PV-04: operación y retención.** No existen metas definitivas de carga, conservación ni recuperación. | Dimensionar índices y respaldos con datos representativos. No programar borrados automáticos de pedidos, usuarios o pagos sin esta especificación. |
 
-Las migraciones de `tenants` y `users` definen la pertenencia al negocio y el correo único por tenant. La autenticación utiliza sesiones de Laravel y cookies por host. Solo el administrador restablece contraseñas de trabajadores y clientes de su negocio, sin tokens de recuperación públicos ni una tabla comercial adicional.
+Las migraciones de `tenants` y `users` definen la pertenencia al negocio y el correo único por tenant. La autenticación utiliza sesiones de Laravel y cookies por host. Cada persona puede cambiar su propia contraseña confirmando la actual. No existe recuperación ni restablecimiento de contraseñas de otras cuentas.
 
 ## 2. Vista general
 
@@ -68,11 +68,13 @@ Validar `slug` con `^[a-z0-9]+(-[a-z0-9]+)*$` y reservar los nombres del dominio
 | `name` | `varchar(150)` | Nombre de la persona. |
 | `email` | `varchar(254)` | Normalizado con minúsculas y sin espacios exteriores. |
 | `password` | `varchar(255)` | Hash de contraseña; nunca texto claro. |
-| `role` | `varchar(16)` | `admin`, `worker` o `customer`; predeterminado y alta pública: `customer`. |
+| `role` | `varchar(16)` | `admin`, `dispatcher` o `customer`; predeterminado y alta pública: `customer`. |
 | `is_active` | `boolean` | Predeterminado `true`. Una cuenta desactivada no puede operar. |
-| `auth_version` | `integer` | Predeterminado `1`. Se incrementa para invalidar sesiones al cambiar credenciales o estado; nunca se recibe del navegador. |
+| `auth_version` | `integer` | Predeterminado `1`. Se incrementa para invalidar sesiones al cambiar credenciales, rol o estado; nunca se recibe del navegador. |
 
 `UNIQUE (tenant_id, email)`, sin unicidad global de correo. Un negocio tiene muchas cuentas; cada cuenta pertenece exactamente a uno. `remember_token` permite mantener sesión y se rota al revocar accesos. `email_verified_at` se conserva como campo base de Laravel, sin verificación ni envío de correos.
+
+Usuarios administra únicamente las cuentas con rol `admin` o `dispatcher` del tenant actual. Los roles son definidos por el sistema; no se requieren tablas adicionales de roles o permisos. La propia cuenta administradora no puede desactivarse ni cambiar de rol desde ese módulo. Las modificaciones del personal se ordenan bloqueando primero el tenant y comprobando los permisos actuales del administrador antes de guardar.
 
 ### 4.3. `categories` — Organización del catálogo
 
@@ -143,7 +145,7 @@ Se admiten hasta 50 productos distintos por carrito. Las escrituras validan su r
 
 Unicidades: `(tenant_id, customer_id, checkout_key)` y `(tenant_id, cart_id, cart_revision)`. La primera permite repetir una solicitud; la segunda impide duplicar la compra de la misma selección usando otra clave. El `id` sirve como número de pedido, sin contador adicional por negocio.
 
-Un índice único parcial sobre `(tenant_id, cart_id)` limita a un pendiente vigente por carrito: estados `pending/failed` y `superseded_at IS NULL`. No se almacena ciudad ni tipo de documento porque se utiliza únicamente cédula. El cliente consulta solo sus pedidos; administradores y trabajadores no utilizan el checkout de clientes.
+Un índice único parcial sobre `(tenant_id, cart_id)` limita a un pendiente vigente por carrito: estados `pending/failed` y `superseded_at IS NULL`. No se almacena ciudad ni tipo de documento porque se utiliza únicamente cédula. El cliente consulta solo sus pedidos; administradores y despachadores no utilizan el checkout de clientes.
 
 Los datos de cliente, entrega e importes constituyen una **instantánea inmutable** de la compra. No se actualizan al editar cuentas o productos. No almacenar subtotal y envío redundantes: el subtotal coincide con `total` y el envío es siempre USD 0,00. No se emite factura.
 
@@ -301,7 +303,7 @@ Bloquear el pedido antes de comprobar la transición e insertar su historial. So
 | Fase | Tablas o trabajo |
 | --- | --- |
 | F02 | `tenants`; adaptar `users` con pertenencia, rol y correo único por tenant. Sembrar negocios de prueba. |
-| F03 | `users.auth_version`; sesiones por host, autorización, desactivación y restablecimiento administrativo de contraseñas. |
+| F03 | `users.auth_version`; sesiones por host, autorización, desactivación y cambio de contraseña propia. |
 | F04 | `categories`, `products`. |
 | F05 | `carts`, `cart_items`, `orders`, `order_items`. |
 | F06 | `demo_cards`, `payment_attempts` y entrada inicial de `order_status_history`; restricciones de estados sin reembolsos mediante migración incremental. |
@@ -315,7 +317,7 @@ Bloquear el pedido antes de comprobar la transición e insertar su historial. So
 - `tenant_id`, roles privilegiados, precios aplicados y estados financieros se asignan desde servicios confiables, no mediante asignación masiva de peticiones públicas.
 - `sessions` es soporte técnico de Laravel: identifica la cuenta por su ID global, mientras el proveedor Eloquent y el middleware comprueban el tenant, el estado y `auth_version` en cada acceso privado. La cookie de sesión tiene alcance del host. `password_reset_tokens` se conserva de la migración base, sin uso ni endpoints públicos. No utilizar un broker de recuperación que trate el correo como identidad global.
 - Las tablas base de caché y jobs de Laravel no representan módulos de inventario o notificaciones. No agregar colas para funcionalidades excluidas.
-- Los recursos de API para trabajadores exponen solo los detalles del pedido y la entrega necesarios, sin datos fiscales ni hashes del simulador. Registrar otras acciones relevantes de cuentas/catálogo en logs estructurados con tenant, actor, fecha y referencia, sin secretos; retención según PV-04.
+- Los recursos de API para despachadores exponen solo los detalles del pedido y la entrega necesarios, sin datos fiscales ni hashes del simulador. Registrar otras acciones relevantes de cuentas/catálogo en logs estructurados con tenant, actor, fecha y referencia, sin secretos; retención según PV-04.
 
 ## 9. Comprobaciones del modelo
 
