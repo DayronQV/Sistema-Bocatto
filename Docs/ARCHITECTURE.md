@@ -72,8 +72,10 @@ Las interacciones locales se gestionan con React.
 
 La API utiliza el guard de sesión de Laravel. Las cookies son HttpOnly,
 SameSite=Lax y exclusivas del host; en producción se usa HTTPS y Secure.
-React consulta un token CSRF de la sesión antes de cada escritura y lo
-envía en `X-CSRF-TOKEN`. No se guardan tokens de acceso en localStorage
+React carga el token CSRF de la sesión, lo reutiliza solo en memoria y lo
+envía en `X-CSRF-TOKEN` en cada escritura. Las cargas simultáneas comparten
+una consulta; se invalida tras cambios de autenticación y se renueva ante un
+rechazo CSRF, con un solo reintento. No se guardan tokens de acceso en localStorage
 ni se habilita CORS para otros orígenes. Mantener sesión utiliza una cookie
 recordatoria de 30 días.
 
@@ -83,6 +85,13 @@ Los middleware comprueban cuenta activa, tenant, versión de acceso y rol;
 restablecer una contraseña incrementa `users.auth_version` y rota el token
 recordatorio. Las sesiones anteriores se rechazan incluso tras reactivar
 la cuenta. Al cambiar la contraseña propia se conserva la sesión actual.
+
+`PATCH /api/auth/profile` permite editar únicamente el nombre y el correo
+de la cuenta autenticada. El correo se normaliza y mantiene su unicidad por
+tenant. Cambiarlo exige la contraseña actual y, dentro de una transacción con
+bloqueo del usuario, rota el token recordatorio e incrementa `auth_version`.
+Se renueva la sesión actual y se rechazan las demás. React actualiza los datos
+visibles con la respuesta y renueva el token CSRF antes de la siguiente escritura.
 
 Solo el administrador restablece contraseñas de trabajadores y clientes
 de su negocio, confirmando su propia contraseña y verificando identidad
@@ -221,6 +230,12 @@ con nombres generados y carpetas privadas por tenant. `CatalogImages` sirve los
 archivos por la API después de comprobar visibilidad o permisos administrativos.
 El navegador no recibe ni elige rutas internas. La categoría inactiva retira sus
 productos de la oferta sin alterar su disponibilidad manual ni borrar registros.
+
+Las imágenes públicas usan caché privada con revalidación obligatoria y ETag;
+la API comprueba tenant y visibilidad antes de responder HTTP 304 sin contenido.
+Las imágenes administrativas mantienen `no-store`. El entorno de desarrollo
+guarda `vendor` en un volumen Docker, usa OPcache con comprobación de cambios
+y cuatro procesos PHP para atender solicitudes simultáneas.
 
 Laravel y React tienen sus dependencias y herramientas en carpetas
 separadas. Docker Compose coordina ambos entornos y PostgreSQL.

@@ -34,6 +34,12 @@ El servicio `app` ejecuta PHP y Composer desde `backend/`; `vite` ejecuta
 Node.js y NPM desde `frontend/`; `db` mantiene PostgreSQL. Los comandos Docker
 se ejecutan desde la raíz, no dentro de esas carpetas.
 
+Las dependencias PHP están en el volumen `backend_vendor` y las de Node en
+`node_modules`, dentro de Docker. El código continúa montado desde Windows;
+Composer y NPM se ejecutan mediante sus servicios para mantener esos volúmenes.
+En un entorno existente que necesite preparar el volumen PHP, ejecutar
+`docker compose run --rm --no-deps app composer install` antes de levantar `app`.
+
 ## Instalación nueva
 
 1. Copiar `backend/.env.example` a `backend/.env`. La configuración de ejemplo
@@ -73,8 +79,10 @@ para el entorno Docker. Las variables `VITE_*` son públicas: no contienen secre
 
 La API pública no requiere autenticación. Las rutas privadas utilizan sesiones
 de Laravel y cookies HttpOnly limitadas al host, con SameSite=Lax. Antes de
-escribir, React consulta `GET /api/auth/csrf` y envía el token de la sesión en
-`X-CSRF-TOKEN`. No se utilizan JWT ni credenciales en localStorage. El proxy
+la primera escritura, React consulta `GET /api/auth/csrf`, conserva el token solo
+en memoria y lo envía en `X-CSRF-TOKEN`. Se renueva al autenticar, cerrar sesión
+o cambiar la contraseña; un rechazo CSRF permite renovarlo y reintentar una vez.
+No se utilizan JWT ni credenciales en localStorage. El proxy
 mantiene frontend y API en el mismo origen; en producción se conserva esta
 organización con HTTPS y cookies Secure. CORS no permite otros orígenes.
 
@@ -129,6 +137,28 @@ La compilación genera `frontend/dist/`. No se versionan las dependencias,
 archivos `.env` ni recursos compilados. Los archivos de bloqueo de Composer
 y NPM sí se conservan.
 
+Las pruebas del cliente HTTP se ejecutan con `docker compose exec -T vite npm test`.
+Utilizan el ejecutor de Node y verifican reutilización y renovación segura del
+token CSRF, concurrencia y errores, sin dependencias de pruebas adicionales.
+
+El entorno local usa cuatro procesos PHP y OPcache para evitar que una foto
+bloquee las demás consultas. `docker/app/development.ini` comprueba cambios del
+código en cada solicitud. Por `--no-reload`, los cambios de `backend/.env` requieren
+`docker compose restart app`; editar PHP no requiere ese reinicio.
+Las imágenes del catálogo se guardan en la caché privada del navegador, pero se
+revalidan por la API: una foto sin cambios recibe HTTP 304 sin volver a transferir
+sus bytes. La visibilidad y el tenant se comprueban antes de responder. Las fotos
+administrativas conservan `no-store`.
+
+Medición local de referencia: la tanda de ocho imágenes pasó de aproximadamente
+3,0 s a 0,93 s; al revalidarlas tardó 0,50 s sin transferir sus 17,8 MB de contenido.
+La consulta del catálogo se midió alrededor de 0,10 s, sin carga concurrente de
+pruebas. Son mediciones de este entorno de desarrollo, no una garantía de producción.
+La primera visita todavía descarga las fotografías originales.
+
+La explicación del problema, sus causas y las correcciones está en
+[Lentitud de la aplicación](Docs/LATENCIA.md).
+
 El primer comando de pruebas usa SQLite y omite las pruebas específicas de PostgreSQL.
 El segundo las incluye en esquemas temporales dentro de PostgreSQL; cada prueba
 revierte sus cambios y conserva los datos de desarrollo.
@@ -153,6 +183,17 @@ El registro público en `/registro` crea únicamente clientes del negocio actual
 Las cuentas autenticadas acceden a `/cuenta` y pueden cambiar su contraseña
 confirmando la actual. «Mantener sesión iniciada» usa una cookie de 30 días.
 
+El perfil de la barra superior despliega **Mi cuenta** y **Cerrar sesión**.
+En **Mi cuenta** se editan el nombre y el correo propios; el nombre visible se
+actualiza al guardar. Cambiar el correo requiere la contraseña actual, mantiene
+la sesión actual y revoca las demás. El correo sigue siendo único por negocio.
+El formulario personal no muestra campos de negocio ni de estado de cuenta.
+
+El cliente autenticado conserva la barra lateral de su cuenta al navegar por
+catálogo, carrito, checkout, pago e historial. La opción actual queda marcada;
+en móvil el mismo menú se abre con el botón lateral. El catálogo de visitantes
+mantiene su presentación pública.
+
 El administrador dispone de `/admin/trabajadores` para crear, consultar, editar,
 activar y desactivar trabajadores. En `/admin/restablecer` puede restablecer
 contraseñas de trabajadores y clientes de su negocio: verifica la identidad por
@@ -174,6 +215,7 @@ Solo se muestra en ese negocio; los demás utilizan una presentación genérica.
 | `GET /auth/csrf` | Sesión y token CSRF del negocio |
 | `POST /auth/login`, `POST /auth/register` | Público, con CSRF y límite de intentos |
 | `GET /auth/me`, `POST /auth/logout`, `PUT /auth/password` | Cuenta activa del negocio |
+| `PATCH /auth/profile` | Cuenta activa: edita nombre y correo propios; cambiar correo exige contraseña actual |
 | `GET /workers`, `POST /workers`, `GET /workers/{worker}`, `PATCH /workers/{worker}` | Administrador |
 | `POST /admin/password-resets` | Administrador, confirmando su contraseña |
 

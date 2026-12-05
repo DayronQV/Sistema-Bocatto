@@ -79,6 +79,8 @@ El sistema deberá permitir que clientes, administradores y trabajadores inicien
 
 Solo el administrador podrá restablecer las contraseñas de trabajadores y clientes de su propio negocio, después de verificar su identidad por un canal externo y confirmar su propia contraseña. No habrá formulario público de recuperación ni envío de correos. Esta operación no permite restablecer cuentas administradoras. El restablecimiento invalida las sesiones anteriores de la cuenta afectada.
 
+Desde el desplegable del perfil se accede a **Mi cuenta** y **Cerrar sesión**. Cada persona autenticada puede editar su propio nombre y correo. Cambiar el correo requiere confirmar la contraseña actual, conserva la sesión actual e invalida las demás. El correo normalizado debe ser único dentro del negocio. La pantalla muestra los datos personales editables y el cambio de contraseña, sin mostrar el negocio ni el estado de la cuenta como campos del perfil.
+
 **Criterio de aceptación:** las credenciales y el restablecimiento administrativo de un tenant no permiten acceder ni cambiar la contraseña de una cuenta de otro tenant, incluso si ambas tienen el mismo correo. Una cuenta desactivada o con contraseña restablecida no conserva acceso mediante sesiones anteriores.
 
 #### RF-16. Administración de cuentas de trabajadores
