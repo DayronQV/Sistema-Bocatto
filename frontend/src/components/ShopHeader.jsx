@@ -10,6 +10,7 @@ export default function ShopHeader({
   cart,
   active = "menu",
 }) {
+  if (user?.role === "customer") return null;
   function link(event, to) {
     event.preventDefault();
     cart.closeDrawer();

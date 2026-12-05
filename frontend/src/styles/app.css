@@ -537,22 +537,16 @@ input:focus-visible {
 .profile-card .badge {
   margin-top: 12px;
 }
-.profile-details {
+.account-profile-form {
   margin: 28px 0 0;
   padding-top: 20px;
   border-top: 1px solid #e9eee9;
   text-align: left;
 }
-.profile-details dt {
+.account-profile-form p {
   color: #859088;
-  font-size: 11px;
-  margin: 17px 0 5px;
-}
-.profile-details dd {
-  color: #354b3d;
-  font-size: 14px;
-  overflow-wrap: anywhere;
-  margin: 0;
+  font-size: 13px;
+  margin: 6px 0 0;
 }
 .section-title {
   display: flex;

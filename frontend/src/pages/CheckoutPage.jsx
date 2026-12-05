@@ -112,7 +112,7 @@ export default function CheckoutPage({ tenant, user, navigate, cart }) {
       data-brand={tenant.slug === "bocatto" ? "bocatto" : "generic"}
     >
       <ShopHeader {...{ tenant, user, navigate, cart }} active="checkout" />
-      <main className="shopping-container">
+      <section className="shopping-container">
         <ShoppingSteps />
         <header className="checkout-mobile-heading">
           <h1>Completa tu pedido</h1>
@@ -335,7 +335,7 @@ export default function CheckoutPage({ tenant, user, navigate, cart }) {
             </aside>
           </form>
         )}
-      </main>
+      </section>
     </div>
   );
 }

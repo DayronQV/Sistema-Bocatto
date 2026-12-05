@@ -136,7 +136,7 @@ export default function PaymentPage({ tenant, user, navigate, cart, orderId }) {
       data-brand={tenant.slug === "bocatto" ? "bocatto" : "generic"}
     >
       <ShopHeader {...{ tenant, user, navigate, cart }} active="checkout" />
-      <main className="shopping-container">
+      <section className="shopping-container">
         <ShoppingSteps />
         {loading ? (
           <div className="catalog-loading" role="status">
@@ -429,7 +429,7 @@ export default function PaymentPage({ tenant, user, navigate, cart, orderId }) {
             </div>
           </>
         )}
-      </main>
+      </section>
     </div>
   );
 }

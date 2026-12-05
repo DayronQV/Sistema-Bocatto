@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Brand from "./Brand";
 import Icon from "./Icon";
 import { api } from "../services/api";
 import CartConflict from "./CartConflict";
+import CartDrawer from "./CartDrawer";
 
 export default function AppShell({
   tenant,
@@ -17,14 +18,41 @@ export default function AppShell({
   const [error, setError] = useState("");
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const profileRef = useRef(null);
+  const profileButtonRef = useRef(null);
+
+  useEffect(() => {
+    setProfileOpen(false);
+  }, [path]);
+
+  // Cierra las opciones al salir del perfil o presionar Escape.
+  useEffect(() => {
+    if (!profileOpen) return;
+    function closeOutside(event) {
+      if (!profileRef.current?.contains(event.target)) setProfileOpen(false);
+    }
+    function closeOnEscape(event) {
+      if (event.key === "Escape") {
+        setProfileOpen(false);
+        profileButtonRef.current?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [profileOpen]);
   const roles = {
     admin: "Administrador",
     worker: "Trabajador",
     customer: "Cliente",
   };
   const admin = user.role === "admin";
+  const customer = user.role === "customer";
   const links = [
-    { path: "/cuenta", label: "Mi cuenta", icon: "user" },
     ...(admin
       ? [
           { path: "/admin/productos", label: "Productos", icon: "burger" },
@@ -43,14 +71,30 @@ export default function AppShell({
           { path: "/pedidos", label: "Mis pedidos", icon: "receipt" },
         ]
       : []),
-    { path: "/", label: "Ver catálogo", icon: "home" },
+    { path: customer ? "/catalogo" : "/", label: "Ver catálogo", icon: "home" },
   ];
+  function activeLink(to) {
+    if (to === "/catalogo") return ["/", "/catalogo"].includes(path);
+    if (to === "/carrito")
+      return (
+        ["/carrito", "/checkout"].includes(path) ||
+        /^\/pedidos\/\d+\/pagar$/.test(path)
+      );
+    if (to === "/pedidos") return path === to || /^\/pedidos\/\d+$/.test(path);
+    return (
+      path === to ||
+      (to === "/admin/productos" && path.startsWith("/admin/productos/"))
+    );
+  }
   function go(event, to) {
     event.preventDefault();
     setMobileOpen(false);
+    setProfileOpen(false);
+    cart?.closeDrawer();
     navigate(to);
   }
   async function logout() {
+    setProfileOpen(false);
     setBusy(true);
     try {
       await api("/auth/logout", { method: "POST" });
@@ -64,7 +108,7 @@ export default function AppShell({
   }
   return (
     <div
-      className={`admin-layout ${collapsed ? "sidebar-collapsed" : ""} ${mobileOpen ? "mobile-menu-open" : ""}`}
+      className={`admin-layout ${customer ? "customer-layout" : ""} ${collapsed ? "sidebar-collapsed" : ""} ${mobileOpen ? "mobile-menu-open" : ""}`}
       data-brand={tenant.slug === "bocatto" ? "bocatto" : "generic"}
     >
       {mobileOpen && (
@@ -85,46 +129,16 @@ export default function AppShell({
         <p className="sidebar-role">{roles[user.role]}</p>
         <nav aria-label="Menú de cuenta">
           {links.map((link) => (
-            <div key={link.path}>
-              <a
-                href={link.path}
-                className={
-                  path === link.path ||
-                  (link.path === "/admin/productos" &&
-                    path.startsWith("/admin/productos/"))
-                    ? "active"
-                    : ""
-                }
-                onClick={(event) => go(event, link.path)}
-              >
-                <Icon name={link.icon} />
-                <span>{link.label}</span>
-                {link.path === "/admin/productos" && (
-                  <Icon name="chevron" size={15} />
-                )}
-              </a>
-              {link.path === "/admin/productos" &&
-                path.startsWith("/admin/productos") && (
-                  <div className="sidebar-submenu">
-                    <a
-                      href="/admin/productos"
-                      className={path === "/admin/productos" ? "current" : ""}
-                      onClick={(event) => go(event, "/admin/productos")}
-                    >
-                      Listado de productos
-                    </a>
-                    <a
-                      href="/admin/productos/nuevo"
-                      className={
-                        path === "/admin/productos/nuevo" ? "current" : ""
-                      }
-                      onClick={(event) => go(event, "/admin/productos/nuevo")}
-                    >
-                      Registrar producto
-                    </a>
-                  </div>
-                )}
-            </div>
+            <a
+              key={link.path}
+              href={link.path}
+              className={activeLink(link.path) ? "active" : ""}
+              aria-current={activeLink(link.path) ? "page" : undefined}
+              onClick={(event) => go(event, link.path)}
+            >
+              <Icon name={link.icon} />
+              <span>{link.label}</span>
+            </a>
           ))}
         </nav>
         <div className="sidebar-bottom" aria-hidden="true">
@@ -153,25 +167,68 @@ export default function AppShell({
         </button>
         <span className="topbar-caption">El buen sabor empieza aquí</span>
         <div className="admin-profile">
-          <span className="profile-icon">
-            <Icon name="user" size={26} />
-          </span>
-          <div>
-            <strong>{user.name}</strong>
-            <small>{roles[user.role]}</small>
-          </div>
-          <button
-            className="icon-button"
-            onClick={logout}
-            disabled={busy}
-            aria-label={busy ? "Cerrando sesión" : "Salir"}
-            title="Cerrar sesión"
+          {customer && cart && (
+            <button
+              className="icon-button customer-cart-button"
+              onClick={cart.openDrawer}
+              aria-label={`Abrir carrito, ${cart.data?.item_count || 0} productos`}
+              title="Abrir carrito"
+            >
+              <Icon name="cart" size={23} />
+              <span>{cart.data?.item_count || 0}</span>
+            </button>
+          )}
+          <div
+            className="profile-dropdown"
+            ref={profileRef}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget))
+                setProfileOpen(false);
+            }}
           >
-            <Icon name="logout" />
-          </button>
+            <button
+              className="profile-trigger"
+              ref={profileButtonRef}
+              onClick={() => setProfileOpen(!profileOpen)}
+              disabled={busy}
+              aria-label={busy ? "Cerrando sesión" : `Perfil de ${user.name}`}
+              aria-expanded={profileOpen}
+              aria-controls="profile-options"
+            >
+              <span className="profile-icon">
+                <Icon name="user" size={26} />
+              </span>
+              <span className="profile-trigger-details">
+                <strong>{user.name}</strong>
+                <small>{roles[user.role]}</small>
+              </span>
+              <Icon name="chevron" size={16} />
+            </button>
+            {profileOpen && (
+              <nav
+                className="profile-options"
+                id="profile-options"
+                aria-label="Opciones del perfil"
+              >
+                <a href="/cuenta" onClick={(event) => go(event, "/cuenta")}>
+                  <Icon name="user" size={18} />
+                  Mi cuenta
+                </a>
+                <button onClick={logout} disabled={busy}>
+                  <Icon name="logout" size={18} />
+                  Cerrar sesión
+                </button>
+              </nav>
+            )}
+          </div>
         </div>
       </header>
-      {user.role === "customer" && cart && <CartConflict cart={cart} />}
+      {customer && cart && (
+        <>
+          <CartDrawer cart={cart} user={user} navigate={navigate} />
+          <CartConflict cart={cart} />
+        </>
+      )}
       <main className="admin-content">
         {error && (
           <div role="alert" className="alert alert-error">

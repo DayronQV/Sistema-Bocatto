@@ -3,7 +3,17 @@ import Field from "../components/Field";
 import Icon from "../components/Icon";
 import { api } from "../services/api";
 
-export default function AccountPage({ user, tenant }) {
+export default function AccountPage({ user, tenant, onUpdated }) {
+  const [profile, setProfile] = useState({
+    name: user.name,
+    email: user.email,
+    current_password: "",
+  });
+  const [profileErrors, setProfileErrors] = useState({});
+  const [profileMessage, setProfileMessage] = useState("");
+  const [profileSuccess, setProfileSuccess] = useState(false);
+  const [profileBusy, setProfileBusy] = useState(false);
+  const emailChanged = profile.email.trim().toLowerCase() !== user.email;
   const [values, setValues] = useState({
     current_password: "",
     password: "",
@@ -18,6 +28,41 @@ export default function AccountPage({ user, tenant }) {
     worker: "Trabajador",
     customer: "Cliente",
   };
+
+  async function saveProfile(event) {
+    event.preventDefault();
+    setProfileBusy(true);
+    setProfileErrors({});
+    setProfileMessage("");
+    setProfileSuccess(false);
+    try {
+      const updated = await api("/auth/profile", {
+        method: "PATCH",
+        data: {
+          name: profile.name,
+          email: profile.email,
+          ...(emailChanged ? { current_password: profile.current_password } : {}),
+        },
+      });
+      onUpdated(updated);
+      setProfile({
+        name: updated.name,
+        email: updated.email,
+        current_password: "",
+      });
+      setProfileMessage(
+        emailChanged
+          ? "Datos guardados. Usa tu nuevo correo para iniciar sesión. Las demás sesiones se cerraron."
+          : "Tus datos se guardaron correctamente.",
+      );
+      setProfileSuccess(true);
+    } catch (error) {
+      setProfileErrors(error.errors || {});
+      setProfileMessage(error.message);
+    } finally {
+      setProfileBusy(false);
+    }
+  }
 
   async function submit(event) {
     event.preventDefault();
@@ -58,14 +103,63 @@ export default function AccountPage({ user, tenant }) {
           </div>
           <h2>{user.name}</h2>
           <span className="badge badge-active">{roles[user.role]}</span>
-          <dl className="profile-details">
-            <dt>Correo electrónico</dt>
-            <dd>{user.email}</dd>
-            <dt>Negocio</dt>
-            <dd>{tenant.name}</dd>
-            <dt>Estado de la cuenta</dt>
-            <dd>Activa</dd>
-          </dl>
+          <form
+            className="stack-form account-profile-form"
+            onSubmit={saveProfile}
+            aria-busy={profileBusy}
+          >
+            <div>
+              <h3>Datos personales</h3>
+              <p>Actualiza tu nombre y tu correo electrónico.</p>
+            </div>
+            {profileMessage && (
+              <div
+                className={`alert ${profileSuccess ? "alert-success" : "alert-error"}`}
+                role={profileSuccess ? "status" : "alert"}
+              >
+                {profileMessage}
+              </div>
+            )}
+            <Field
+              name="name"
+              label="Nombre completo"
+              required
+              maxLength={150}
+              autoComplete="name"
+              value={profile.name}
+              error={profileErrors.name}
+              onChange={(event) => setProfile({ ...profile, name: event.target.value })}
+            />
+            <Field
+              name="email"
+              label="Correo electrónico"
+              type="email"
+              required
+              maxLength={254}
+              autoComplete="email"
+              value={profile.email}
+              error={profileErrors.email}
+              onChange={(event) => setProfile({ ...profile, email: event.target.value })}
+            />
+            {emailChanged && (
+              <>
+                <p>Confirma tu contraseña actual para cambiar el correo de acceso.</p>
+                <Field
+                  name="profile_current_password"
+                  label="Contraseña actual para cambiar el correo"
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  value={profile.current_password}
+                  error={profileErrors.current_password}
+                  onChange={(event) => setProfile({ ...profile, current_password: event.target.value })}
+                />
+              </>
+            )}
+            <button className="button button-primary" disabled={profileBusy || busy}>
+              {profileBusy ? "Guardando…" : "Guardar datos"}
+            </button>
+          </form>
         </section>
         <section className="surface">
           <div className="section-title">
@@ -108,7 +202,7 @@ export default function AccountPage({ user, tenant }) {
                 minLength={name === "password" ? 8 : undefined}
               />
             ))}
-            <button className="button button-primary" disabled={busy}>
+            <button className="button button-primary" disabled={busy || profileBusy}>
               {busy ? "Guardando…" : "Actualizar contraseña"}
             </button>
           </form>

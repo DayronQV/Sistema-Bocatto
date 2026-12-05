@@ -138,6 +138,37 @@ export default function PlatformApp() {
         </button>
       </main>
     );
+  // El cliente conserva su menú mientras cambia el contenido de cada opción.
+  if (user?.role === "customer") {
+    const shared = { tenant, user, navigate, cart };
+    let content;
+    if (["/", "/catalogo"].includes(route))
+      content = <CatalogPage {...shared} />;
+    else if (route === "/carrito") content = <CartPage {...shared} />;
+    else if (route === "/checkout") content = <CheckoutPage {...shared} />;
+    else if (/^\/pedidos\/\d+\/pagar$/.test(route))
+      content = (
+        <PaymentPage
+          key={route}
+          {...shared}
+          orderId={route.match(/^\/pedidos\/(\d+)\/pagar$/)[1]}
+        />
+      );
+    else if (route === "/pedidos" || /^\/pedidos\/\d+$/.test(route))
+      content = (
+        <OrdersPage
+          key={route}
+          {...shared}
+          orderId={route.match(/^\/pedidos\/(\d+)$/)?.[1]}
+        />
+      );
+    else content = <AccountPage user={user} tenant={tenant} onUpdated={setUser} />;
+    return (
+      <AppShell {...shared} path={route} onLogout={() => setUser(null)}>
+        {content}
+      </AppShell>
+    );
+  }
   if (["/", "/catalogo"].includes(route))
     return <CatalogPage {...{ tenant, user, navigate, cart }} />;
   if (route === "/carrito")
@@ -151,28 +182,6 @@ export default function PlatformApp() {
         navigate={navigate}
         onAuthenticated={setUser}
         returnTo={returnTo}
-      />
-    );
-
-  if (user.role === "customer" && route === "/checkout")
-    return <CheckoutPage {...{ tenant, user, navigate, cart }} />;
-  if (user.role === "customer" && /^\/pedidos\/\d+\/pagar$/.test(route))
-    return (
-      <PaymentPage
-        key={route}
-        {...{ tenant, user, navigate, cart }}
-        orderId={route.match(/^\/pedidos\/(\d+)\/pagar$/)[1]}
-      />
-    );
-  if (
-    user.role === "customer" &&
-    (route === "/pedidos" || /^\/pedidos\/\d+$/.test(route))
-  )
-    return (
-      <OrdersPage
-        key={route}
-        {...{ tenant, user, navigate, cart }}
-        orderId={route.match(/^\/pedidos\/(\d+)$/)?.[1]}
       />
     );
 
@@ -203,7 +212,7 @@ export default function PlatformApp() {
           navigate={navigate}
         />
       ) : (
-        <AccountPage user={user} tenant={tenant} />
+        <AccountPage user={user} tenant={tenant} onUpdated={setUser} />
       )}
     </AppShell>
   );

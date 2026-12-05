@@ -82,13 +82,11 @@ export default function useShoppingCart(tenant, user, ready) {
     refresh,
     add: async (productId) => {
       if (!data) throw new Error("El carrito todavía se está preparando.");
-      const result = await mutate("/cart/items", "POST", {
+      return mutate("/cart/items", "POST", {
         product_id: productId,
         quantity: 1,
         revision: data.revision,
       });
-      setOpen(true);
-      return result;
     },
     quantity: (productId, quantity) =>
       mutate(`/cart/items/${productId}`, "PATCH", {

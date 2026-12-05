@@ -51,6 +51,7 @@ function ProductDetail({ product, onClose }) {
 }
 
 export default function CatalogPage({ tenant, user, navigate, cart }) {
+  const Content = user?.role === "customer" ? "section" : "main";
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
   const [meta, setMeta] = useState(null);
@@ -127,7 +128,7 @@ export default function CatalogPage({ tenant, user, navigate, cart }) {
         .finally(() => {
           if (!controller.signal.aborted) setBusy(false);
         });
-    }, 250);
+    }, filters.q || filters.min_price || filters.max_price ? 250 : 0);
     return () => {
       clearTimeout(timeout);
       controller.abort();
@@ -260,7 +261,7 @@ export default function CatalogPage({ tenant, user, navigate, cart }) {
           </button>
           <p className="catalog-currency">Todos los precios están en USD.</p>
         </aside>
-        <main className="catalog-main">
+        <Content className="catalog-main">
           <section className={`catalog-hero ${bocatto ? "" : "generic-hero"}`}>
             <div>
               <span className="eyebrow">HECHO PARA DISFRUTAR</span>
@@ -445,7 +446,7 @@ export default function CatalogPage({ tenant, user, navigate, cart }) {
             <Brand tenant={tenant} />
             <span>Buen sabor, buenos momentos.</span>
           </footer>
-        </main>
+        </Content>
       </div>
       {detail && (
         <ProductDetail product={detail} onClose={() => setDetail(null)} />

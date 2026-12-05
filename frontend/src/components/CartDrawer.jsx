@@ -60,9 +60,6 @@ export default function CartDrawer({ cart, user, navigate }) {
             </button>
           </>
         )}
-        <button className="continue-shopping" onClick={cart.closeDrawer}>
-          Seguir explorando el menú
-        </button>
       </div>
     </dialog>
   );

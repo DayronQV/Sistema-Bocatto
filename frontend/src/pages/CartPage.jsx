@@ -3,6 +3,7 @@ import CartContents, { CartTotals } from "../components/CartContents";
 import Icon from "../components/Icon";
 
 export default function CartPage({ tenant, user, navigate, cart }) {
+  const Content = user?.role === "customer" ? "section" : "main";
   const data = cart.data;
   return (
     <div
@@ -10,7 +11,7 @@ export default function CartPage({ tenant, user, navigate, cart }) {
       data-brand={tenant.slug === "bocatto" ? "bocatto" : "generic"}
     >
       <ShopHeader {...{ tenant, user, navigate, cart }} active="cart" />
-      <main className="shopping-container">
+      <Content className="shopping-container">
         <header className="shopping-page-heading">
           <span className="eyebrow">UN POCO MÁS CERCA DE TU ANTOJO</span>
           <h1>
@@ -118,7 +119,7 @@ export default function CartPage({ tenant, user, navigate, cart }) {
             </div>
           </>
         )}
-      </main>
+      </Content>
     </div>
   );
 }

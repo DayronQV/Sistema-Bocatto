@@ -1,5 +1,127 @@
 /* Compra por negocio: menú, carrito y datos de entrega. */
 
+/* El cliente conserva el panel de su cuenta durante toda la compra. */
+.customer-layout .admin-content {
+  container: customer-content / inline-size;
+}
+.customer-layout .storefront,
+.customer-layout .shopping-page {
+  min-height: 0;
+  background: transparent;
+}
+.customer-layout .shopping-container {
+  max-width: none;
+  padding: 0;
+}
+.customer-layout .store-layout {
+  max-width: none;
+  padding: 20px 0 0;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 20px;
+}
+.customer-layout .menu-searchbar {
+  padding: 0 0 5px;
+  background: transparent;
+}
+.customer-layout .catalog-sidebar {
+  top: 90px;
+}
+.customer-layout .checkout-summary {
+  top: 90px;
+}
+.customer-layout .catalog-products-section {
+  scroll-margin-top: 90px;
+}
+.customer-cart-button {
+  position: relative;
+  flex-shrink: 0;
+  color: var(--brand);
+}
+.customer-cart-button > span {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border-radius: 20px;
+  background: var(--brand);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 800;
+}
+@container customer-content (max-width: 1000px) {
+  .customer-layout .store-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .customer-layout .catalog-sidebar {
+    display: none;
+    position: static;
+  }
+  .customer-layout .catalog-sidebar.is-open {
+    display: block;
+  }
+  .customer-layout .catalog-mobile-filter {
+    display: grid;
+    border: 1px solid #cbded0;
+    background: white;
+    color: var(--brand);
+    flex: none;
+    width: 42px;
+  }
+  .customer-layout .product-grid,
+  .customer-layout .category-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container customer-content (max-width: 500px) {
+  .customer-layout .category-menu {
+    display: flex;
+    flex-direction: column;
+  }
+  .customer-layout .category-menu > button {
+    min-width: 0;
+    width: 100%;
+  }
+  .customer-layout .product-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container customer-content (max-width: 850px) {
+  .customer-layout .checkout-columns,
+  .customer-layout .cart-page-columns,
+  .customer-layout .order-details-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .customer-layout .checkout-summary,
+  .customer-layout .cart-summary-card {
+    position: static;
+  }
+  .customer-layout .catalog-hero > img {
+    width: 210px;
+    right: 0;
+  }
+  .customer-layout .catalog-hero h2 {
+    font-size: clamp(23px, 4cqi, 32px);
+  }
+}
+@media (max-width: 760px) {
+  .customer-layout .catalog-hero > img {
+    width: 150px;
+  }
+  .customer-layout .profile-trigger > .profile-icon {
+    display: none;
+  }
+  .customer-layout .admin-profile > div {
+    min-width: 0;
+  }
+  .customer-layout .admin-profile strong {
+    max-width: 145px;
+  }
+}
+
 /* Pago de prueba y comprobante en pantalla. */
 .payment-heading {
   margin: 30px 0 28px;

@@ -72,7 +72,7 @@ export default function OrdersPage({ tenant, user, navigate, cart, orderId }) {
       data-brand={tenant.slug === "bocatto" ? "bocatto" : "generic"}
     >
       <ShopHeader {...{ tenant, user, navigate, cart }} active="orders" />
-      <main className="shopping-container">
+      <section className="shopping-container">
         <header className="shopping-page-heading">
           <span className="eyebrow">TU HISTORIAL EN {tenant.name}</span>
           <h1>
@@ -283,7 +283,7 @@ export default function OrdersPage({ tenant, user, navigate, cart, orderId }) {
             <Pagination meta={meta} busy={loading} onChange={setPage} />
           </section>
         ) : null}
-      </main>
+      </section>
     </div>
   );
 }
