@@ -9,7 +9,7 @@ import CategoriesPage from "./pages/CategoriesPage";
 import ProductsPage from "./pages/ProductsPage";
 import ProductEditorPage from "./pages/ProductEditorPage";
 import { api } from "./services/api";
-import { loginDestination } from "./services/navigation";
+import { loginDestination, requiresAccount } from "./services/navigation";
 import useShoppingCart from "./services/useShoppingCart";
 import CartPage from "./pages/CartPage";
 import CheckoutPage from "./pages/CheckoutPage";
@@ -96,7 +96,7 @@ export default function PlatformApp() {
     if (loading || !tenant) return;
     if (
       !user &&
-      !["/", "/catalogo", "/carrito", "/login", "/registro"].includes(route)
+      requiresAccount(route)
     )
       navigate("/login?continuar=" + encodeURIComponent(route), true);
     if (user && ["/login", "/registro"].includes(route))
@@ -134,6 +134,17 @@ export default function PlatformApp() {
         </button>
       </main>
     );
+  if (!user)
+    return (
+      <AuthPage
+        key={route}
+        tenant={tenant}
+        register={route === "/registro"}
+        navigate={navigate}
+        onAuthenticated={setUser}
+        returnTo={returnTo}
+      />
+    );
   // El cliente conserva su menú mientras cambia el contenido de cada opción.
   if (user?.role === "customer") {
     const shared = { tenant, user, navigate, cart };
@@ -170,18 +181,6 @@ export default function PlatformApp() {
     return <CatalogPage {...{ tenant, user, navigate, cart }} />;
   if (route === "/carrito")
     return <CartPage {...{ tenant, user, navigate, cart }} />;
-  if (!user)
-    return (
-      <AuthPage
-        key={route}
-        tenant={tenant}
-        register={route === "/registro"}
-        navigate={navigate}
-        onAuthenticated={setUser}
-        returnTo={returnTo}
-      />
-    );
-
   return (
     <AppShell
       tenant={tenant}

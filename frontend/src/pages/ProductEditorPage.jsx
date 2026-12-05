@@ -317,7 +317,7 @@ export default function ProductEditorPage({ tenant, productId, navigate }) {
                 )?.is_active === false && (
                   <p className="form-hint">
                     Esta categoría está inactiva. El producto no aparecerá en el
-                    catálogo público.
+                    catálogo de los clientes.
                   </p>
                 )}
               </div>

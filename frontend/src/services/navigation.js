@@ -1,4 +1,8 @@
 // Define la pantalla inicial por rol y conserva solo destinos de compra conocidos.
+export function requiresAccount(route) {
+  return !["/login", "/registro"].includes(route);
+}
+
 export function loginDestination(role, continuation) {
   if (role === "admin") return "/admin";
   if (role !== "customer") return "/cuenta";

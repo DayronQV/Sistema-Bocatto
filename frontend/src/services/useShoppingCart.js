@@ -8,11 +8,11 @@ export default function useShoppingCart(tenant, user, ready) {
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [open, setOpen] = useState(false);
-  const owner = tenant ? `${tenant.slug}:${user?.id || "guest"}` : "";
+  const owner = tenant && user ? `${tenant.slug}:${user.id}` : "";
   const ownerRef = useRef(owner),
     busyRef = useRef(false);
   ownerRef.current = owner;
-  const allowed = !!tenant && (!user || user.role === "customer");
+  const allowed = !!tenant && user?.role === "customer";
   const receive = useCallback((data, key) => {
     if (ownerRef.current === key) setState({ owner: key, data });
   }, []);
@@ -26,6 +26,7 @@ export default function useShoppingCart(tenant, user, ready) {
     if (!allowed || !ready) {
       setLoading(false);
       setError("");
+      setOpen(false);
       return;
     }
     const controller = new AbortController();
@@ -95,12 +96,6 @@ export default function useShoppingCart(tenant, user, ready) {
       }),
     remove: (productId) =>
       mutate(`/cart/items/${productId}`, "DELETE", { revision: data.revision }),
-    resolve: (choice) =>
-      mutate("/cart/resolve", "POST", {
-        choice,
-        account_revision: data.conflict.account.revision,
-        guest_revision: data.conflict.guest.revision,
-      }),
     reopen: () => mutate("/cart/reopen", "POST", {}),
   };
 }

@@ -1,7 +1,5 @@
 import Brand from "./Brand";
 import Icon from "./Icon";
-import CartDrawer from "./CartDrawer";
-import CartConflict from "./CartConflict";
 
 export default function ShopHeader({
   tenant,
@@ -16,7 +14,6 @@ export default function ShopHeader({
     cart.closeDrawer();
     navigate(to);
   }
-  const canShop = !user || user.role === "customer";
   return (
     <>
       <header className="shop-header">
@@ -40,45 +37,17 @@ export default function ShopHeader({
             <Icon name="menu" size={21} />
             Menú
           </a>
-          {canShop && (
-            <a
-              className={active === "orders" ? "active" : ""}
-              href={user ? "/pedidos" : "/login?continuar=/pedidos"}
-              onClick={(event) =>
-                link(event, user ? "/pedidos" : "/login?continuar=/pedidos")
-              }
-            >
-              <Icon name="receipt" size={21} />
-              Mis pedidos
-            </a>
-          )}
         </nav>
         <div className="shop-header-actions">
-          {canShop && (
-            <button
-              className="shop-cart-button"
-              onClick={cart.openDrawer}
-              aria-label={`Abrir carrito, ${cart.data?.item_count || 0} productos`}
-            >
-              <Icon name="cart" size={28} />
-              <span>{cart.data?.item_count || 0}</span>
-            </button>
-          )}
           <a
-            href={user ? "/cuenta" : "/login"}
-            onClick={(event) => link(event, user ? "/cuenta" : "/login")}
+            href="/cuenta"
+            onClick={(event) => link(event, "/cuenta")}
           >
             <Icon name="user" size={23} />
-            <span>{user ? "Mi cuenta" : "Ingresar"}</span>
+            <span>Mi cuenta</span>
           </a>
         </div>
       </header>
-      {canShop && (
-        <>
-          <CartDrawer cart={cart} user={user} navigate={navigate} />
-          <CartConflict cart={cart} />
-        </>
-      )}
     </>
   );
 }

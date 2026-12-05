@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import Brand from "./Brand";
 import Icon from "./Icon";
 import { api } from "../services/api";
-import CartConflict from "./CartConflict";
 import CartDrawer from "./CartDrawer";
 
 export default function AppShell({
@@ -223,10 +222,7 @@ export default function AppShell({
         </div>
       </header>
       {customer && cart && (
-        <>
-          <CartDrawer cart={cart} user={user} navigate={navigate} />
-          <CartConflict cart={cart} />
-        </>
+        <CartDrawer cart={cart} navigate={navigate} />
       )}
       <main className="admin-content">
         {error && (

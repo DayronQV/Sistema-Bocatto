@@ -407,7 +407,6 @@ export default function PaymentPage({ tenant, user, navigate, cart, orderId }) {
                     disabled={
                       busy ||
                       cart.busy ||
-                      !!cart.data?.conflict ||
                       !cards.length
                     }
                   >

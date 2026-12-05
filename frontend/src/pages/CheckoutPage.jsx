@@ -320,7 +320,7 @@ export default function CheckoutPage({ tenant, user, navigate, cart }) {
                   type="submit"
                   className="button button-primary cart-checkout"
                   disabled={
-                    busy || cart.busy || !!data.conflict || !!data.issues.length
+                    busy || cart.busy || !!data.issues.length
                   }
                 >
                   <Icon name="receipt" size={23} />

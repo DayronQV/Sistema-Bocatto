@@ -89,14 +89,9 @@ export default function CartPage({ tenant, user, navigate, cart }) {
                       cart.busy ||
                       cart.loading ||
                       !data?.items.length ||
-                      !!data.conflict ||
                       !!data.issues.length
                     }
-                    onClick={() =>
-                      navigate(
-                        user ? "/checkout" : "/login?continuar=/checkout",
-                      )
-                    }
+                    onClick={() => navigate("/checkout")}
                   >
                     Continuar con mi pedido <Icon name="arrow" />
                   </button>

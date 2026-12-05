@@ -1,4 +1,4 @@
-/* Catálogo público y administración del menú. */
+/* Catálogo de clientes autenticados y administración del menú. */
 button,
 input,
 select,
@@ -923,7 +923,7 @@ textarea:focus-visible {
   min-height: 34px;
   padding: 8px 13px;
 }
-/* Tienda pública. */
+/* Vista del catálogo. */
 .storefront {
   background: #fff;
   min-height: 100dvh;

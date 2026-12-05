@@ -1,6 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loginDestination } from "../src/services/navigation.js";
+import { loginDestination, requiresAccount } from "../src/services/navigation.js";
+
+test("solo login y registro se pueden abrir sin una cuenta", () => {
+  for (const path of ["/", "/catalogo", "/carrito", "/checkout", "/pedidos", "/cuenta", "/admin"]) {
+    assert.equal(requiresAccount(path), true);
+  }
+  assert.equal(requiresAccount("/login"), false);
+  assert.equal(requiresAccount("/registro"), false);
+});
 
 test("el cliente entra al catálogo al iniciar sesión normalmente", () => {
   assert.equal(loginDestination("customer"), "/catalogo");

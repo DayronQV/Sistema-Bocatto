@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import Icon from "./Icon";
 import CartContents, { CartTotals } from "./CartContents";
 
-export default function CartDrawer({ cart, user, navigate }) {
+export default function CartDrawer({ cart, navigate }) {
   const dialog = useRef(null);
   useEffect(() => {
     const element = dialog.current;
@@ -47,11 +47,9 @@ export default function CartDrawer({ cart, user, navigate }) {
             <button
               className="button button-primary cart-checkout"
               disabled={
-                cart.busy || !!cart.data.conflict || !!cart.data.issues.length
+                cart.busy || !!cart.data.issues.length
               }
-              onClick={() =>
-                go(user ? "/checkout" : "/login?continuar=/checkout")
-              }
+              onClick={() => go("/checkout")}
             >
               Continuar con mi pedido <Icon name="arrow" />
             </button>
