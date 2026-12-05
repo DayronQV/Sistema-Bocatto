@@ -5,6 +5,7 @@ import ProductImage from "../components/ProductImage";
 import Pagination from "../components/Pagination";
 import { categoryEmoji, money, queryString } from "../components/catalog";
 import { api } from "../services/api";
+import ShopHeader from "../components/ShopHeader";
 
 function ProductDetail({ product, onClose }) {
   const dialog = useRef(null);
@@ -49,7 +50,7 @@ function ProductDetail({ product, onClose }) {
   );
 }
 
-export default function CatalogPage({ tenant, user, navigate }) {
+export default function CatalogPage({ tenant, user, navigate, cart }) {
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
   const [meta, setMeta] = useState(null);
@@ -147,54 +148,35 @@ export default function CatalogPage({ tenant, user, navigate }) {
 
   return (
     <div className="storefront" data-brand={bocatto ? "bocatto" : "generic"}>
-      <header className="store-header">
-        <div className="store-identity">
-          <button
-            className="menu-button"
-            onClick={() => setMenuOpen(!menuOpen)}
-            aria-expanded={menuOpen}
-            aria-controls="catalog-sidebar"
-            aria-label="Mostrar categorías"
-          >
-            <Icon name="menu" />
-          </button>
-          <a
-            href="/"
-            onClick={(event) => {
-              event.preventDefault();
-              reset();
-            }}
-          >
-            <Brand tenant={tenant} />
-            <small>Comida rápida a tu gusto</small>
-          </a>
-        </div>
+      <ShopHeader {...{ tenant, user, navigate, cart }} />
+      <div className="menu-searchbar">
+        <button
+          className="menu-button catalog-mobile-filter"
+          onClick={() => setMenuOpen(!menuOpen)}
+          aria-expanded={menuOpen}
+          aria-controls="catalog-sidebar"
+          aria-label="Mostrar categorías"
+        >
+          <Icon name="grid" />
+        </button>
         <label className="catalog-search">
           <Icon name="search" />
           <input
             aria-label="Buscar productos"
             type="search"
-            placeholder="Buscar productos (ej. hamburguesa, pizza, bebida...)"
+            placeholder="Buscar productos..."
             value={filters.q}
             onChange={(event) => filter("q", event.target.value)}
             maxLength={100}
           />
         </label>
-        <a
-          className="store-account"
-          href={user ? "/cuenta" : "/login"}
-          onClick={(event) => {
-            event.preventDefault();
-            navigate(user ? "/cuenta" : "/login");
-          }}
-        >
-          <span>
-            <Icon name="user" />
-          </span>
-          <strong>{user ? "Mi cuenta" : "Iniciar sesión"}</strong>
-          <Icon name="chevron" size={16} />
-        </a>
-      </header>
+      </div>
+
+      {cart.error && (
+        <div className="shopping-catalog-alert alert alert-error" role="alert">
+          {cart.error}
+        </div>
+      )}
       <div className="store-layout">
         <aside
           id="catalog-sidebar"
@@ -409,7 +391,14 @@ export default function CatalogPage({ tenant, user, navigate }) {
                         <span className="product-category">
                           {product.category.name}
                         </span>
-                        <h3>{product.name}</h3>
+                        <h3>
+                          <button
+                            className="product-detail-link"
+                            onClick={() => openProduct(product)}
+                          >
+                            {product.name}
+                          </button>
+                        </h3>
                         <p>
                           {product.description ||
                             "Todo el sabor de nuestro negocio."}
@@ -420,11 +409,20 @@ export default function CatalogPage({ tenant, user, navigate }) {
                           </strong>
                           <button
                             className="button button-primary"
-                            disabled={!product.can_order}
-                            onClick={() => openProduct(product)}
+                            disabled={
+                              !product.can_order ||
+                              (cart.allowed && (cart.busy || cart.loading))
+                            }
+                            onClick={() =>
+                              cart.allowed
+                                ? cart.add(product.id).catch(() => {})
+                                : openProduct(product)
+                            }
                           >
                             {product.can_order
-                              ? "Ver producto"
+                              ? cart.allowed
+                                ? "Agregar"
+                                : "Ver producto"
                               : "No disponible"}
                             {product.can_order && (
                               <Icon name="arrow" size={16} />

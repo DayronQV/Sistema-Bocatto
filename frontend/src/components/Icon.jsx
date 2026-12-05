@@ -1,4 +1,33 @@
 const paths = {
+  cart: (
+    <>
+      <path d="M3 3h2l3 13h11l3-9H6M9 20h.01M18 20h.01" />
+      <circle cx="9" cy="20" r="1" />
+      <circle cx="18" cy="20" r="1" />
+    </>
+  ),
+  receipt: (
+    <>
+      <rect x="5" y="3" width="14" height="18" rx="2" />
+      <path d="M8 7h8M8 11h8M8 15h5" />
+    </>
+  ),
+  pin: (
+    <>
+      <path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z" />
+      <circle cx="12" cy="10" r="3" />
+    </>
+  ),
+  phone: (
+    <path d="m5 3 4 1 1 4-2 2c1 3 3 5 6 6l2-2 4 1 1 4c-1 3-7 2-12-3S1 4 5 3Z" />
+  ),
+  truck: (
+    <>
+      <path d="M2 5h12v12H2ZM14 9h4l4 5v3h-8" />
+      <circle cx="6" cy="18" r="2" />
+      <circle cx="18" cy="18" r="2" />
+    </>
+  ),
   menu: <path d="M4 6h16M4 12h16M4 18h16" />,
   search: (
     <>

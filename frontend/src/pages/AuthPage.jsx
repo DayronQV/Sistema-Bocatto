@@ -9,6 +9,7 @@ export default function AuthPage({
   register,
   navigate,
   onAuthenticated,
+  returnTo = "/cuenta",
 }) {
   const [values, setValues] = useState({
     name: "",
@@ -52,7 +53,7 @@ export default function AuthPage({
         data,
       });
       onAuthenticated(user);
-      navigate("/cuenta", true);
+      navigate(user.role === "customer" ? returnTo : "/cuenta", true);
     } catch (error) {
       setErrors(error.errors || {});
       setMessage(
@@ -184,10 +185,20 @@ export default function AuthPage({
           {register ? "¿Ya tienes una cuenta?" : `¿Nuevo en ${tenant.name}?`}
         </span>
         <a
-          href={register ? "/login" : "/registro"}
+          href={
+            (register ? "/login" : "/registro") +
+            (returnTo !== "/cuenta"
+              ? "?continuar=" + encodeURIComponent(returnTo)
+              : "")
+          }
           onClick={(event) => {
             event.preventDefault();
-            navigate(register ? "/login" : "/registro");
+            navigate(
+              (register ? "/login" : "/registro") +
+                (returnTo !== "/cuenta"
+                  ? "?continuar=" + encodeURIComponent(returnTo)
+                  : ""),
+            );
           }}
         >
           {register ? "Iniciar sesión" : "Crear cuenta"}

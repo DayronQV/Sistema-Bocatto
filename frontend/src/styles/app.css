@@ -1,5 +1,6 @@
 @import "tailwindcss" source(none);
 @import "./catalog.css";
+@import "./shopping.css";
 
 @source '../**/*.jsx';
 

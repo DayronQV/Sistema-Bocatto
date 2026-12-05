@@ -2,6 +2,7 @@ import { useState } from "react";
 import Brand from "./Brand";
 import Icon from "./Icon";
 import { api } from "../services/api";
+import CartConflict from "./CartConflict";
 
 export default function AppShell({
   tenant,
@@ -10,6 +11,7 @@ export default function AppShell({
   onLogout,
   path,
   children,
+  cart,
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -33,6 +35,12 @@ export default function AppShell({
             label: "Restablecer acceso",
             icon: "lock",
           },
+        ]
+      : []),
+    ...(user.role === "customer"
+      ? [
+          { path: "/carrito", label: "Mi carrito", icon: "cart" },
+          { path: "/pedidos", label: "Mis pedidos", icon: "receipt" },
         ]
       : []),
     { path: "/", label: "Ver catálogo", icon: "home" },
@@ -163,6 +171,7 @@ export default function AppShell({
           </button>
         </div>
       </header>
+      {user.role === "customer" && cart && <CartConflict cart={cart} />}
       <main className="admin-content">
         {error && (
           <div role="alert" className="alert alert-error">

@@ -10,6 +10,10 @@ import CategoriesPage from "./pages/CategoriesPage";
 import ProductsPage from "./pages/ProductsPage";
 import ProductEditorPage from "./pages/ProductEditorPage";
 import { api } from "./services/api";
+import useShoppingCart from "./services/useShoppingCart";
+import CartPage from "./pages/CartPage";
+import CheckoutPage from "./pages/CheckoutPage";
+import OrdersPage from "./pages/OrdersPage";
 
 export default function PlatformApp() {
   const [path, setPath] = useState(
@@ -20,10 +24,19 @@ export default function PlatformApp() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const route = path.split("?")[0];
+  const continuation = new URLSearchParams(path.split("?")[1] || "").get(
+    "continuar",
+  );
+  const returnTo =
+    ["/checkout", "/carrito", "/pedidos"].includes(continuation) ||
+    /^\/pedidos\/\d+$/.test(continuation || "")
+      ? continuation
+      : "/cuenta";
   const central = [
     import.meta.env.VITE_TENANCY_BASE_DOMAIN || "localhost",
     "127.0.0.1",
   ].includes(window.location.hostname);
+  const cart = useShoppingCart(tenant, user, !loading && !central);
   const navigate = useCallback((to, replace = false) => {
     window.history[replace ? "replaceState" : "pushState"]({}, "", to);
     setPath(to);
@@ -84,13 +97,24 @@ export default function PlatformApp() {
 
   useEffect(() => {
     if (loading || !tenant) return;
-    if (!user && !["/", "/catalogo", "/login", "/registro"].includes(route))
-      navigate("/login", true);
+    if (
+      !user &&
+      !["/", "/catalogo", "/carrito", "/login", "/registro"].includes(route)
+    )
+      navigate("/login?continuar=" + encodeURIComponent(route), true);
     if (user && ["/login", "/registro"].includes(route))
+      navigate(user.role === "customer" ? returnTo : "/cuenta", true);
+    if (
+      user &&
+      user.role !== "customer" &&
+      (route === "/checkout" ||
+        route === "/pedidos" ||
+        route.startsWith("/pedidos/"))
+    )
       navigate("/cuenta", true);
     if (user && user.role !== "admin" && route.startsWith("/admin/"))
       navigate("/cuenta", true);
-  }, [loading, tenant, user, route, navigate]);
+  }, [loading, tenant, user, route, navigate, returnTo]);
 
   if (central) return <Home />;
   if (loading)
@@ -114,7 +138,9 @@ export default function PlatformApp() {
       </main>
     );
   if (["/", "/catalogo"].includes(route))
-    return <CatalogPage tenant={tenant} user={user} navigate={navigate} />;
+    return <CatalogPage {...{ tenant, user, navigate, cart }} />;
+  if (route === "/carrito")
+    return <CartPage {...{ tenant, user, navigate, cart }} />;
   if (!user)
     return (
       <AuthPage
@@ -123,6 +149,21 @@ export default function PlatformApp() {
         register={route === "/registro"}
         navigate={navigate}
         onAuthenticated={setUser}
+        returnTo={returnTo}
+      />
+    );
+
+  if (user.role === "customer" && route === "/checkout")
+    return <CheckoutPage {...{ tenant, user, navigate, cart }} />;
+  if (
+    user.role === "customer" &&
+    (route === "/pedidos" || /^\/pedidos\/\d+$/.test(route))
+  )
+    return (
+      <OrdersPage
+        key={route}
+        {...{ tenant, user, navigate, cart }}
+        orderId={route.match(/^\/pedidos\/(\d+)$/)?.[1]}
       />
     );
 
@@ -133,6 +174,7 @@ export default function PlatformApp() {
       path={route}
       navigate={navigate}
       onLogout={() => setUser(null)}
+      cart={cart}
     >
       {route === "/admin/trabajadores" && user.role === "admin" ? (
         <WorkersPage navigate={navigate} />
