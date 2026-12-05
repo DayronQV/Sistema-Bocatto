@@ -16,11 +16,11 @@ export function ShoppingSteps({ complete = false }) {
         Carrito
       </li>
       <li className={complete ? "done" : "current"}>
-        <span>{complete ? <Icon name="check" size={19} /> : 2}</span>Datos de
-        entrega
+        <span>{complete ? <Icon name="check" size={19} /> : 2}</span>Datos y
+        pago
       </li>
       <li className={complete ? "current" : ""}>
-        <span>3</span>Pedido registrado
+        <span>3</span>Confirmación
       </li>
     </ol>
   );
@@ -83,7 +83,7 @@ export default function CheckoutPage({ tenant, user, navigate, cart }) {
     try {
       const order = await api("/orders", { method: "POST", data });
       await cart.refresh().catch(() => {});
-      navigate(`/pedidos/${order.id}`);
+      navigate(`/pedidos/${order.id}/pagar`);
     } catch (err) {
       setErrors(err.errors || {});
       if (err.status === 409) {
@@ -247,8 +247,8 @@ export default function CheckoutPage({ tenant, user, navigate, cart }) {
                 <div>
                   <h2>Pedido pendiente de pago</h2>
                   <p>
-                    Al confirmar registraremos tu pedido. No se realizará ningún
-                    cobro ni se iniciará su preparación.
+                    Guardaremos tus datos y productos antes del pago simulado.
+                    Su preparación se habilita cuando el pago sea aprobado.
                   </p>
                 </div>
               </section>
@@ -309,10 +309,10 @@ export default function CheckoutPage({ tenant, user, navigate, cart }) {
                     type="button"
                     className="button button-primary cart-checkout"
                     onClick={() =>
-                      navigate(`/pedidos/${data.pending_order.id}`)
+                      navigate(`/pedidos/${data.pending_order.id}/pagar`)
                     }
                   >
-                    Ver mi pedido
+                    Continuar al pago
                   </button>
                 </>
               ) : (
@@ -324,7 +324,7 @@ export default function CheckoutPage({ tenant, user, navigate, cart }) {
                   }
                 >
                   <Icon name="receipt" size={23} />
-                  {busy ? "Registrando…" : "Registrar pedido"}
+                  {busy ? "Preparando…" : "Continuar al pago"}
                   <Icon name="arrow" size={20} />
                 </button>
               )}

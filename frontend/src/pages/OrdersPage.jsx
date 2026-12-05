@@ -6,6 +6,23 @@ import { CartTotals } from "../components/CartContents";
 import { money } from "../components/catalog";
 import { api } from "../services/api";
 
+const states = {
+  received: "Recibido",
+  preparing: "En preparación",
+  on_way: "En camino",
+  delivered: "Entregado",
+};
+const paymentLabel = (order) =>
+  order.superseded_at
+    ? "Reemplazado"
+    : order.payment_status === "paid"
+      ? "Pagado"
+      : order.payment_expired
+        ? "Vencido"
+        : order.payment_status === "failed"
+          ? "Pago rechazado"
+          : "Pendiente de pago";
+
 export default function OrdersPage({ tenant, user, navigate, cart, orderId }) {
   const [order, setOrder] = useState(null),
     [orders, setOrders] = useState([]),
@@ -86,20 +103,41 @@ export default function OrdersPage({ tenant, user, navigate, cart, orderId }) {
               </span>
               <div>
                 <h2>
-                  {order.superseded_at
-                    ? "Este pedido fue reemplazado"
-                    : "Tu pedido está registrado"}
+                  {order.payment_status === "paid"
+                    ? "¡Compra exitosa!"
+                    : order.superseded_at
+                      ? "Este pedido fue reemplazado"
+                      : "Tu pedido está registrado"}
                 </h2>
                 <p>
-                  {order.superseded_at
-                    ? "Se conserva como historial. Revisa tu pedido más reciente."
-                    : "Está pendiente de pago. Aún no se ha realizado ningún cobro ni iniciado su preparación."}
+                  {order.payment_status === "paid"
+                    ? "El pago simulado fue aprobado. Tu pedido está recibido y habilitado para su atención."
+                    : order.superseded_at
+                      ? "Se conserva como historial. Revisa tu pedido más reciente."
+                      : order.payment_expired
+                        ? "Este pendiente venció después de 24 horas. Vuelve al carrito para registrar uno nuevo."
+                        : "Está pendiente de pago. Aún no se ha realizado ningún cobro ni iniciado su preparación."}
                 </p>
               </div>
-              <span>
-                {order.superseded_at ? "Reemplazado" : "Pendiente de pago"}
-              </span>
+              <span>{paymentLabel(order)}</span>
             </div>
+            {order.payment_status === "paid" && (
+              <div className="payment-receipt">
+                <span>
+                  <Icon name="check" />
+                  {states[order.fulfillment_status] || "Recibido"}
+                </span>
+                <span>
+                  Pago de prueba #{order.approved_payment?.id} · Tarjeta DEMO ·{" "}
+                  {order.approved_payment?.last_four}
+                </span>
+                <strong>{money(order.total)}</strong>
+                <p>
+                  Consulta aquí el estado de tu pedido. No se ha utilizado
+                  dinero real.
+                </p>
+              </div>
+            )}
             <div className="order-details-columns">
               <section>
                 <h2>
@@ -167,15 +205,27 @@ export default function OrdersPage({ tenant, user, navigate, cart, orderId }) {
               >
                 Ver mis pedidos
               </button>
-              {!order.superseded_at && order.payment_status === "pending" && (
-                <button
-                  className="button button-primary"
-                  disabled={cart.busy}
-                  onClick={edit}
-                >
-                  Modificar pedido <Icon name="edit" size={18} />
-                </button>
-              )}
+              {!order.superseded_at &&
+                ["pending", "failed"].includes(order.payment_status) &&
+                !order.payment_expired &&
+                order.remaining_attempts > 0 && (
+                  <button
+                    className="button button-primary"
+                    onClick={() => navigate(`/pedidos/${order.id}/pagar`)}
+                  >
+                    Pagar pedido <Icon name="card" size={18} />
+                  </button>
+                )}
+              {!order.superseded_at &&
+                ["pending", "failed"].includes(order.payment_status) && (
+                  <button
+                    className="button button-primary"
+                    disabled={cart.busy}
+                    onClick={edit}
+                  >
+                    Modificar pedido <Icon name="edit" size={18} />
+                  </button>
+                )}
               <button
                 className="continue-shopping"
                 onClick={() => navigate("/catalogo")}
@@ -222,7 +272,7 @@ export default function OrdersPage({ tenant, user, navigate, cart, orderId }) {
                         item.superseded_at ? "order-replaced" : "order-pending"
                       }
                     >
-                      {item.superseded_at ? "Reemplazado" : "Pendiente de pago"}
+                      {paymentLabel(item)}
                     </span>
                   </div>
                   <b>{money(item.total)}</b>

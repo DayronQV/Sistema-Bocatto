@@ -14,6 +14,7 @@ import useShoppingCart from "./services/useShoppingCart";
 import CartPage from "./pages/CartPage";
 import CheckoutPage from "./pages/CheckoutPage";
 import OrdersPage from "./pages/OrdersPage";
+import PaymentPage from "./pages/PaymentPage";
 
 export default function PlatformApp() {
   const [path, setPath] = useState(
@@ -29,7 +30,7 @@ export default function PlatformApp() {
   );
   const returnTo =
     ["/checkout", "/carrito", "/pedidos"].includes(continuation) ||
-    /^\/pedidos\/\d+$/.test(continuation || "")
+    /^\/pedidos\/\d+(?:\/pagar)?$/.test(continuation || "")
       ? continuation
       : "/cuenta";
   const central = [
@@ -155,6 +156,14 @@ export default function PlatformApp() {
 
   if (user.role === "customer" && route === "/checkout")
     return <CheckoutPage {...{ tenant, user, navigate, cart }} />;
+  if (user.role === "customer" && /^\/pedidos\/\d+\/pagar$/.test(route))
+    return (
+      <PaymentPage
+        key={route}
+        {...{ tenant, user, navigate, cart }}
+        orderId={route.match(/^\/pedidos\/(\d+)\/pagar$/)[1]}
+      />
+    );
   if (
     user.role === "customer" &&
     (route === "/pedidos" || /^\/pedidos\/\d+$/.test(route))

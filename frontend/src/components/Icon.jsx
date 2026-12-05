@@ -1,4 +1,10 @@
 const paths = {
+  card: (
+    <>
+      <rect x="2" y="4" width="20" height="16" rx="3" />
+      <path d="M2 9h20M6 15h4" />
+    </>
+  ),
   cart: (
     <>
       <path d="M3 3h2l3 13h11l3-9H6M9 20h.01M18 20h.01" />
