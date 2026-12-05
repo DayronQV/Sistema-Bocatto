@@ -68,6 +68,15 @@ abstract class TenantTestCase extends TestCase
         }
     }
 
+    /** Incorpora las tablas de compras sin modificar los esquemas de las pruebas anteriores. */
+    protected function createShoppingTables(): void
+    {
+        $this->createCatalogTables();
+        foreach (['2026_12_05_003842_create_carts_table.php', '2026_12_05_003849_create_cart_items_table.php', '2026_12_05_003855_create_orders_table.php', '2026_12_05_003902_create_order_items_table.php'] as $migration) {
+            (require database_path('migrations/'.$migration))->up();
+        }
+    }
+
     /** La sesión en memoria se limpia antes de cargar la cookie de cada navegador simulado. */
     protected function requestTo(array &$cookies, Tenant $tenant, string $method, string $path, array $data = [], array $headers = []): TestResponse
     {

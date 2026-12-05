@@ -1,0 +1,49 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\BelongsToTenant;
+use Database\Factories\OrderFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/** Conserva los datos originales del pedido aunque cambien el menú o la cuenta. */
+#[Fillable(['customer_id', 'cart_id', 'cart_revision', 'checkout_key', 'request_hash', 'payment_status', 'fulfillment_status', 'total', 'billing_name', 'billing_email', 'document_number', 'delivery_phone', 'delivery_address', 'delivery_reference', 'superseded_at'])]
+class Order extends Model
+{
+    /** @use HasFactory<OrderFactory> */
+    use BelongsToTenant, HasFactory;
+
+    public function items(): HasMany
+    {
+        return $this->hasMany(OrderItem::class);
+    }
+
+    public function cart(): BelongsTo
+    {
+        return $this->belongsTo(Cart::class);
+    }
+
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'customer_id');
+    }
+
+    protected function casts(): array
+    {
+        return ['total' => 'decimal:2', 'cart_revision' => 'integer', 'superseded_at' => 'datetime'];
+    }
+
+    /** Solo los estados técnicos pueden cambiar; la información de compra queda intacta. */
+    protected static function booted(): void
+    {
+        static::updating(static function (Order $order): void {
+            if ($order->isDirty(['customer_id', 'cart_id', 'cart_revision', 'checkout_key', 'request_hash', 'total', 'billing_name', 'billing_email', 'document_number', 'delivery_phone', 'delivery_address', 'delivery_reference'])) {
+                throw new \LogicException('Los datos originales de un pedido no se modifican.');
+            }
+        });
+    }
+}

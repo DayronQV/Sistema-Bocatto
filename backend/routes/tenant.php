@@ -2,8 +2,10 @@
 
 use App\Http\Controllers\AdminPasswordController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CartController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\CategoryController;
+use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProductImageController;
 use App\Http\Controllers\WorkerController;
@@ -33,6 +35,12 @@ Route::get('/catalog/products/{product}', [CatalogController::class, 'show'])->n
 
 // Las sesiones y la protección CSRF se aplican también a la API del frontend.
 Route::middleware('web')->group(function (): void {
+    Route::middleware('account.active:optional')->group(function (): void {
+        Route::get('/cart', [CartController::class, 'show'])->name('api.cart.show');
+        Route::post('/cart/items', [CartController::class, 'store'])->name('api.cart.items.store');
+        Route::patch('/cart/items/{product}', [CartController::class, 'update'])->whereNumber('product')->name('api.cart.items.update');
+        Route::delete('/cart/items/{product}', [CartController::class, 'destroy'])->whereNumber('product')->name('api.cart.items.destroy');
+    });
     Route::get('/auth/csrf', [AuthController::class, 'csrf'])->name('api.auth.csrf');
     Route::post('/auth/login', [AuthController::class, 'login'])
         ->middleware('throttle:account-login')->name('api.auth.login');
@@ -40,6 +48,13 @@ Route::middleware('web')->group(function (): void {
         ->middleware('throttle:account-register')->name('api.auth.register');
 
     Route::middleware('account.active')->group(function (): void {
+        Route::middleware('role:customer')->group(function (): void {
+            Route::post('/cart/resolve', [CartController::class, 'resolve'])->name('api.cart.resolve');
+            Route::post('/cart/reopen', [CartController::class, 'reopen'])->name('api.cart.reopen');
+            Route::get('/orders', [OrderController::class, 'index'])->name('api.orders.index');
+            Route::get('/orders/{order}', [OrderController::class, 'show'])->whereNumber('order')->name('api.orders.show');
+            Route::post('/orders', [OrderController::class, 'store'])->middleware('throttle:account-sensitive')->name('api.orders.store');
+        });
         Route::get('/auth/me', [AuthController::class, 'me'])->name('api.auth.me');
         Route::post('/auth/logout', [AuthController::class, 'logout'])->name('api.auth.logout');
         Route::put('/auth/password', [AuthController::class, 'changePassword'])
