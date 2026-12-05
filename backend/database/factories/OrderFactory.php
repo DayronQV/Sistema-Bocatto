@@ -4,7 +4,6 @@ namespace Database\Factories;
 
 use App\Models\Cart;
 use App\Models\Order;
-use App\Models\Order;
 use App\Models\User;
 use App\Tenancy\TenantContext;
 use Illuminate\Database\Eloquent\Factories\Factory;

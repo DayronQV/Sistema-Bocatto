@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
 
 /** Conserva los datos originales del pedido aunque cambien el menú o la cuenta. */
 #[Fillable(['customer_id', 'cart_id', 'cart_revision', 'checkout_key', 'request_hash', 'payment_status', 'fulfillment_status', 'total', 'billing_name', 'billing_email', 'document_number', 'delivery_phone', 'delivery_address', 'delivery_reference', 'superseded_at'])]
@@ -25,6 +27,32 @@ class Order extends Model
     public function cart(): BelongsTo
     {
         return $this->belongsTo(Cart::class);
+    }
+
+    public function paymentAttempts(): HasMany
+    {
+        return $this->hasMany(PaymentAttempt::class);
+    }
+
+    public function approvedPayment(): HasOne
+    {
+        return $this->hasOne(PaymentAttempt::class)->where('outcome', 'approved');
+    }
+
+    public function statusHistory(): HasMany
+    {
+        return $this->hasMany(OrderStatusHistory::class)->orderBy('id');
+    }
+
+    /** El pendiente vence a las 24 horas; no necesita una tarea automática ni otra columna. */
+    public function paymentExpiresAt(): Carbon
+    {
+        return $this->created_at->copy()->addHours(24);
+    }
+
+    public function paymentExpired(): bool
+    {
+        return now()->greaterThanOrEqualTo($this->paymentExpiresAt());
     }
 
     public function customer(): BelongsTo

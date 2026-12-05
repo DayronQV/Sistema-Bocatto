@@ -6,6 +6,7 @@ use App\Http\Controllers\CartController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProductImageController;
 use App\Http\Controllers\WorkerController;
@@ -49,6 +50,8 @@ Route::middleware('web')->group(function (): void {
 
     Route::middleware('account.active')->group(function (): void {
         Route::middleware('role:customer')->group(function (): void {
+            Route::get('/payment-cards', [PaymentController::class, 'cards'])->name('api.payments.cards');
+            Route::post('/orders/{order}/payments', [PaymentController::class, 'store'])->whereNumber('order')->middleware('throttle:payments')->name('api.payments.store');
             Route::post('/cart/resolve', [CartController::class, 'resolve'])->name('api.cart.resolve');
             Route::post('/cart/reopen', [CartController::class, 'reopen'])->name('api.cart.reopen');
             Route::get('/orders', [OrderController::class, 'index'])->name('api.orders.index');

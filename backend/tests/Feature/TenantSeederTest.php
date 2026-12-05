@@ -37,6 +37,7 @@ class TenantSeederTest extends TestCase
         (require database_path('migrations/2026_12_04_191201_add_tenant_fields_to_users_table.php'))->up();
         (require database_path('migrations/2026_12_04_230648_create_categories_table.php'))->up();
         (require database_path('migrations/2026_12_04_230656_create_products_table.php'))->up();
+        (require database_path('migrations/2026_12_05_012316_create_demo_cards_table.php'))->up();
         Storage::fake('local');
     }
 

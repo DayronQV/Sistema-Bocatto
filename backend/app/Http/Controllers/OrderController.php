@@ -18,7 +18,7 @@ class OrderController extends Controller
     {
         Gate::authorize('viewAny', Order::class);
 
-        return OrderResource::collection(Order::where('customer_id', $request->user()->id)->with('items')->orderByDesc('id')->paginate(10));
+        return OrderResource::collection(Order::where('customer_id', $request->user()->id)->with('items')->withCount('paymentAttempts')->orderByDesc('id')->paginate(10));
     }
 
     public function show(Request $request, int $order): OrderResource
@@ -26,7 +26,7 @@ class OrderController extends Controller
         $order = Order::where('customer_id', $request->user()->id)->findOrFail($order);
         Gate::authorize('view', $order);
 
-        return new OrderResource($order->load('items'));
+        return new OrderResource($order->load('items', 'approvedPayment.card', 'statusHistory')->loadCount('paymentAttempts'));
     }
 
     public function store(CheckoutRequest $request, Checkout $checkout): JsonResponse
