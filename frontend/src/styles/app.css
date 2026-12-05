@@ -217,6 +217,16 @@ input:focus-visible {
   border-radius: inherit;
   font-size: 16px;
 }
+.user-dialog .field-control select {
+  width: 100%;
+  min-width: 0;
+  height: 48px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+}
 .field-control input::placeholder {
   color: #89909a;
 }
@@ -320,13 +330,6 @@ input:focus-visible {
 }
 .auth-footer a:hover {
   text-decoration: underline;
-}
-.access-help {
-  text-align: center;
-  color: #89908e;
-  font-size: 11px;
-  line-height: 1.7;
-  margin: 20px 0 0;
 }
 .auth-bottom-note {
   display: flex;
@@ -589,7 +592,7 @@ input:focus-visible {
   background: #f1f1ef;
   color: #898b84;
 }
-.workers-surface {
+.users-surface {
   padding: 0;
   overflow: hidden;
 }
@@ -692,7 +695,7 @@ td strong {
   font-size: 11px;
   padding: 7px 11px;
 }
-.worker-dialog {
+.user-dialog {
   border: 0;
   border-radius: 23px;
   padding: 30px;
@@ -703,7 +706,7 @@ td strong {
   box-shadow: 0 30px 90px #001d2850;
   margin: auto;
 }
-.worker-dialog::backdrop {
+.user-dialog::backdrop {
   background: #082e255e;
   backdrop-filter: blur(4px);
 }
@@ -734,28 +737,6 @@ td strong {
   justify-content: flex-end;
   gap: 12px;
   padding-top: 6px;
-}
-.narrow-surface {
-  max-width: 640px;
-}
-.security-note {
-  display: flex;
-  align-items: flex-start;
-  gap: 13px;
-  background: #f0f6f1;
-  border-radius: 12px;
-  padding: 15px;
-  margin-bottom: 25px;
-  color: var(--brand);
-}
-.security-note svg {
-  flex: 0 0 22px;
-  margin-top: 2px;
-}
-.security-note p {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.75;
 }
 @media (max-width: 1100px) {
   .auth-form-panel {
@@ -865,10 +846,10 @@ td strong {
   .surface {
     padding: 22px;
   }
-  .workers-surface {
+  .users-surface {
     padding: 0;
   }
-  .worker-dialog {
+  .user-dialog {
     padding: 25px;
   }
 }

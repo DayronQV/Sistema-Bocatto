@@ -3,13 +3,13 @@ import AppShell from "./components/AppShell";
 import AccountPage from "./pages/AccountPage";
 import AuthPage from "./pages/AuthPage";
 import Home from "./pages/Home";
-import ResetAccessPage from "./pages/ResetAccessPage";
-import WorkersPage from "./pages/WorkersPage";
+import UsersPage from "./pages/UsersPage";
 import CatalogPage from "./pages/CatalogPage";
 import CategoriesPage from "./pages/CategoriesPage";
 import ProductsPage from "./pages/ProductsPage";
 import ProductEditorPage from "./pages/ProductEditorPage";
 import { api } from "./services/api";
+import { loginDestination } from "./services/navigation";
 import useShoppingCart from "./services/useShoppingCart";
 import CartPage from "./pages/CartPage";
 import CheckoutPage from "./pages/CheckoutPage";
@@ -28,11 +28,7 @@ export default function PlatformApp() {
   const continuation = new URLSearchParams(path.split("?")[1] || "").get(
     "continuar",
   );
-  const returnTo =
-    ["/checkout", "/carrito", "/pedidos"].includes(continuation) ||
-    /^\/pedidos\/\d+(?:\/pagar)?$/.test(continuation || "")
-      ? continuation
-      : "/cuenta";
+  const returnTo = loginDestination("customer", continuation);
   const central = [
     import.meta.env.VITE_TENANCY_BASE_DOMAIN || "localhost",
     "127.0.0.1",
@@ -104,7 +100,7 @@ export default function PlatformApp() {
     )
       navigate("/login?continuar=" + encodeURIComponent(route), true);
     if (user && ["/login", "/registro"].includes(route))
-      navigate(user.role === "customer" ? returnTo : "/cuenta", true);
+      navigate(loginDestination(user.role, returnTo), true);
     if (
       user &&
       user.role !== "customer" &&
@@ -112,9 +108,9 @@ export default function PlatformApp() {
         route === "/pedidos" ||
         route.startsWith("/pedidos/"))
     )
-      navigate("/cuenta", true);
+      navigate(loginDestination(user.role), true);
     if (user && user.role !== "admin" && route.startsWith("/admin/"))
-      navigate("/cuenta", true);
+      navigate(loginDestination(user.role), true);
   }, [loading, tenant, user, route, navigate, returnTo]);
 
   if (central) return <Home />;
@@ -162,14 +158,15 @@ export default function PlatformApp() {
           orderId={route.match(/^\/pedidos\/(\d+)$/)?.[1]}
         />
       );
-    else content = <AccountPage user={user} tenant={tenant} onUpdated={setUser} />;
+    else if (route === "/cuenta")
+      content = <AccountPage user={user} tenant={tenant} onUpdated={setUser} />;
     return (
       <AppShell {...shared} path={route} onLogout={() => setUser(null)}>
         {content}
       </AppShell>
     );
   }
-  if (["/", "/catalogo"].includes(route))
+  if (user?.role !== "admin" && ["/", "/catalogo"].includes(route))
     return <CatalogPage {...{ tenant, user, navigate, cart }} />;
   if (route === "/carrito")
     return <CartPage {...{ tenant, user, navigate, cart }} />;
@@ -193,11 +190,10 @@ export default function PlatformApp() {
       navigate={navigate}
       onLogout={() => setUser(null)}
       cart={cart}
+      empty={user.role === "admin" && ["/", "/admin", "/catalogo"].includes(route)}
     >
-      {route === "/admin/trabajadores" && user.role === "admin" ? (
-        <WorkersPage navigate={navigate} />
-      ) : route === "/admin/restablecer" && user.role === "admin" ? (
-        <ResetAccessPage key={path} />
+      {route === "/admin/usuarios" && user.role === "admin" ? (
+        <UsersPage currentUser={user} />
       ) : route === "/admin/productos" && user.role === "admin" ? (
         <ProductsPage navigate={navigate} />
       ) : route === "/admin/categorias" && user.role === "admin" ? (
@@ -211,9 +207,9 @@ export default function PlatformApp() {
           productId={route.match(/^\/admin\/productos\/(\d+)\/editar$/)?.[1]}
           navigate={navigate}
         />
-      ) : (
+      ) : route === "/cuenta" ? (
         <AccountPage user={user} tenant={tenant} onUpdated={setUser} />
-      )}
+      ) : null}
     </AppShell>
   );
 }

@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import Field from "../components/Field";
 import Icon from "../components/Icon";
-import { api, getWorkers } from "../services/api";
+import { api, getUsers } from "../services/api";
 
-function WorkerDialog({ worker, onClose, onSaved }) {
+function UserDialog({ staffUser, onClose, onSaved }) {
   const dialog = useRef(null);
   const [values, setValues] = useState({
-    name: worker?.name || "",
-    email: worker?.email || "",
-    is_active: worker?.is_active ?? true,
+    name: staffUser?.name || "",
+    email: staffUser?.email || "",
+    role: staffUser?.role || "dispatcher",
+    is_active: staffUser?.is_active ?? true,
     password: "",
     password_confirmation: "",
   });
@@ -35,26 +36,28 @@ function WorkerDialog({ worker, onClose, onSaved }) {
     setErrors({});
     setMessage("");
     try {
-      const data = worker
+      const data = staffUser
         ? {
             name: values.name,
             email: values.email,
             is_active: values.is_active,
+            role: values.role,
           }
         : {
             name: values.name,
             email: values.email,
             password: values.password,
             password_confirmation: values.password_confirmation,
+            role: values.role,
           };
-      await api(worker ? `/workers/${worker.id}` : "/workers", {
-        method: worker ? "PATCH" : "POST",
+      await api(staffUser ? `/users/${staffUser.id}` : "/users", {
+        method: staffUser ? "PATCH" : "POST",
         data,
       });
       onSaved(
-        worker
-          ? "Los datos del trabajador se actualizaron."
-          : "Trabajador creado. Entrega sus credenciales por un canal seguro.",
+        staffUser
+          ? "Los datos del usuario se actualizaron."
+          : "Usuario creado. Entrega sus credenciales por un canal seguro.",
       );
     } catch (error) {
       setErrors(error.errors || {});
@@ -67,18 +70,18 @@ function WorkerDialog({ worker, onClose, onSaved }) {
   return (
     <dialog
       ref={dialog}
-      className="worker-dialog"
+      className="user-dialog"
       onCancel={(event) => {
         if (busy) event.preventDefault();
         else onClose();
       }}
-      aria-labelledby="worker-dialog-title"
+      aria-labelledby="user-dialog-title"
     >
       <header className="dialog-heading">
         <div>
           <span className="eyebrow">EQUIPO DEL NEGOCIO</span>
-          <h2 id="worker-dialog-title">
-            {worker ? "Editar trabajador" : "Nuevo trabajador"}
+          <h2 id="user-dialog-title">
+            {staffUser ? "Editar usuario" : "Nuevo usuario"}
           </h2>
         </div>
         <button
@@ -119,7 +122,34 @@ function WorkerDialog({ worker, onClose, onSaved }) {
           autoComplete="email"
           maxLength={254}
         />
-        {worker ? (
+        <div className="field">
+          <label htmlFor="staff-role">Rol</label>
+          <div className={`field-control ${errors.role ? "field-invalid" : ""}`}>
+            <select
+              id="staff-role"
+              name="role"
+              required
+              value={values.role}
+              onChange={update}
+              aria-invalid={Boolean(errors.role)}
+              aria-describedby={errors.role ? "staff-role-error" : "staff-role-help"}
+            >
+              <option value="dispatcher">Despachador</option>
+              <option value="admin">Administrador</option>
+            </select>
+          </div>
+          {errors.role && (
+            <p className="field-error" id="staff-role-error">
+              {Array.isArray(errors.role) ? errors.role[0] : errors.role}
+            </p>
+          )}
+          <p className="form-hint" id="staff-role-help">
+            {values.role === "admin"
+              ? "Administra el catálogo, el personal y los pedidos de este negocio."
+              : "Consulta pedidos pagados y actualiza su estado hasta la entrega."}
+          </p>
+        </div>
+        {staffUser ? (
           <label className="checkbox-label">
             <input
               name="is_active"
@@ -148,9 +178,6 @@ function WorkerDialog({ worker, onClose, onSaved }) {
                 autoComplete="new-password"
               />
             ))}
-            <p className="form-hint">
-              La cuenta tendrá únicamente permisos de trabajador.
-            </p>
           </>
         )}
         <footer className="dialog-actions">
@@ -165,9 +192,9 @@ function WorkerDialog({ worker, onClose, onSaved }) {
           <button className="button button-primary" disabled={busy}>
             {busy
               ? "Guardando…"
-              : worker
+              : staffUser
                 ? "Guardar cambios"
-                : "Crear trabajador"}
+                : "Crear usuario"}
           </button>
         </footer>
       </form>
@@ -175,7 +202,7 @@ function WorkerDialog({ worker, onClose, onSaved }) {
   );
 }
 
-export default function WorkersPage({ navigate }) {
+export default function UsersPage({ currentUser }) {
   const [page, setPage] = useState(1);
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -189,7 +216,7 @@ export default function WorkersPage({ navigate }) {
     const controller = new AbortController();
     setLoading(true);
     setError("");
-    getWorkers(page, controller.signal)
+    getUsers(page, controller.signal)
       .then(setResult)
       .catch((err) => {
         if (err.name !== "AbortError") setError(err.message);
@@ -200,21 +227,22 @@ export default function WorkersPage({ navigate }) {
     return () => controller.abort();
   }, [page, refresh]);
 
-  async function toggle(worker) {
-    setBusyId(worker.id);
+  async function toggle(staffUser) {
+    setBusyId(staffUser.id);
     setError("");
     setMessage("");
     try {
-      await api(`/workers/${worker.id}`, {
+      await api(`/users/${staffUser.id}`, {
         method: "PATCH",
         data: {
-          name: worker.name,
-          email: worker.email,
-          is_active: !worker.is_active,
+          name: staffUser.name,
+          email: staffUser.email,
+          is_active: !staffUser.is_active,
+          role: staffUser.role,
         },
       });
       setMessage(
-        worker.is_active
+        staffUser.is_active
           ? "Cuenta desactivada. Su acceso al negocio quedó bloqueado."
           : "Cuenta activada.",
       );
@@ -231,14 +259,14 @@ export default function WorkersPage({ navigate }) {
       <div className="page-heading page-heading-actions">
         <div>
           <span className="eyebrow">ADMINISTRACIÓN</span>
-          <h1>Tu equipo</h1>
-          <p>Gestiona los trabajadores y su acceso al negocio.</p>
+          <h1>Usuarios</h1>
+          <p>Administra las cuentas de administradores y despachadores de tu negocio.</p>
         </div>
         <button
           className="button button-primary"
-          onClick={() => setModal({ worker: null })}
+          onClick={() => setModal({ staffUser: null })}
         >
-          <Icon name="plus" size={19} /> Nuevo trabajador
+          <Icon name="plus" size={19} /> Nuevo usuario
         </button>
       </div>
       {message && (
@@ -251,9 +279,9 @@ export default function WorkersPage({ navigate }) {
           {error}
         </div>
       )}
-      <section className="surface workers-surface">
+      <section className="surface users-surface">
         <div className="table-caption">
-          <h2>Trabajadores</h2>
+          <h2>Usuarios</h2>
           <span>{result?.meta?.total ?? 0} cuentas</span>
         </div>
         {loading ? (
@@ -266,12 +294,12 @@ export default function WorkersPage({ navigate }) {
               <Icon name="users" size={36} />
             </div>
             <h3>Tu equipo empieza aquí</h3>
-            <p>Crea la primera cuenta de trabajador para tu negocio.</p>
+            <p>Crea la primera cuenta de usuario para tu negocio.</p>
             <button
               className="button button-quiet"
-              onClick={() => setModal({ worker: null })}
+              onClick={() => setModal({ staffUser: null })}
             >
-              Agregar trabajador <Icon name="arrow" size={18} />
+              Agregar usuario <Icon name="arrow" size={18} />
             </button>
           </div>
         ) : (
@@ -282,49 +310,48 @@ export default function WorkersPage({ navigate }) {
                   <tr>
                     <th>Nombre</th>
                     <th>Correo electrónico</th>
+                    <th>Rol</th>
                     <th>Estado</th>
                     <th>Acciones</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {result.data.map((worker) => (
-                    <tr key={worker.id}>
+                  {result.data.map((staffUser) => (
+                    <tr key={staffUser.id}>
                       <td>
-                        <strong>{worker.name}</strong>
+                        <strong>{staffUser.name}</strong>
                       </td>
-                      <td>{worker.email}</td>
+                      <td>{staffUser.email}</td>
+                      <td>{staffUser.role === "admin" ? "Administrador" : "Despachador"}</td>
                       <td>
                         <span
-                          className={`badge ${worker.is_active ? "badge-active" : "badge-inactive"}`}
+                          className={`badge ${staffUser.is_active ? "badge-active" : "badge-inactive"}`}
                         >
-                          {worker.is_active ? "Activo" : "Inactivo"}
+                          {staffUser.is_active ? "Activo" : "Inactivo"}
                         </span>
                       </td>
                       <td>
-                        <div className="table-actions">
-                          <button onClick={() => setModal({ worker })}>
-                            Editar
-                          </button>
-                          <button
-                            disabled={busyId === worker.id}
-                            onClick={() => toggle(worker)}
-                          >
-                            {busyId === worker.id
-                              ? "Guardando…"
-                              : worker.is_active
-                                ? "Desactivar"
-                                : "Activar"}
-                          </button>
-                          <button
-                            onClick={() =>
-                              navigate(
-                                `/admin/restablecer?email=${encodeURIComponent(worker.email)}`,
-                              )
-                            }
-                          >
-                            Restablecer clave
-                          </button>
-                        </div>
+                        {staffUser.id === currentUser.id ? (
+                          <span className="form-hint">
+                            Tu cuenta · Edita tus datos desde Mi cuenta
+                          </span>
+                        ) : (
+                          <div className="table-actions">
+                            <button onClick={() => setModal({ staffUser })}>
+                              Editar
+                            </button>
+                            <button
+                              disabled={busyId === staffUser.id}
+                              onClick={() => toggle(staffUser)}
+                            >
+                              {busyId === staffUser.id
+                                ? "Guardando…"
+                                : staffUser.is_active
+                                  ? "Desactivar"
+                                  : "Activar"}
+                            </button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -356,8 +383,8 @@ export default function WorkersPage({ navigate }) {
         )}
       </section>
       {modal && (
-        <WorkerDialog
-          worker={modal.worker}
+        <UserDialog
+          staffUser={modal.staffUser}
           onClose={() => setModal(null)}
           onSaved={(text) => {
             setModal(null);

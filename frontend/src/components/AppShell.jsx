@@ -13,6 +13,7 @@ export default function AppShell({
   path,
   children,
   cart,
+  empty = false,
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -47,7 +48,7 @@ export default function AppShell({
   }, [profileOpen]);
   const roles = {
     admin: "Administrador",
-    worker: "Trabajador",
+    dispatcher: "Despachador",
     customer: "Cliente",
   };
   const admin = user.role === "admin";
@@ -57,21 +58,19 @@ export default function AppShell({
       ? [
           { path: "/admin/productos", label: "Productos", icon: "burger" },
           { path: "/admin/categorias", label: "Categorías", icon: "grid" },
-          { path: "/admin/trabajadores", label: "Trabajadores", icon: "users" },
-          {
-            path: "/admin/restablecer",
-            label: "Restablecer acceso",
-            icon: "lock",
-          },
+          { path: "/admin/usuarios", label: "Usuarios", icon: "users" },
         ]
       : []),
     ...(user.role === "customer"
       ? [
+          { path: "/catalogo", label: "Catálogo", icon: "home" },
           { path: "/carrito", label: "Mi carrito", icon: "cart" },
           { path: "/pedidos", label: "Mis pedidos", icon: "receipt" },
         ]
       : []),
-    { path: customer ? "/catalogo" : "/", label: "Ver catálogo", icon: "home" },
+    ...(!admin && !customer
+      ? [{ path: "/", label: "Ver catálogo", icon: "home" }]
+      : []),
   ];
   function activeLink(to) {
     if (to === "/catalogo") return ["/", "/catalogo"].includes(path);
@@ -108,7 +107,7 @@ export default function AppShell({
   }
   return (
     <div
-      className={`admin-layout ${customer ? "customer-layout" : ""} ${collapsed ? "sidebar-collapsed" : ""} ${mobileOpen ? "mobile-menu-open" : ""}`}
+      className={`admin-layout ${customer ? "customer-layout" : ""} ${empty ? "empty-panel" : ""} ${collapsed ? "sidebar-collapsed" : ""} ${mobileOpen ? "mobile-menu-open" : ""}`}
       data-brand={tenant.slug === "bocatto" ? "bocatto" : "generic"}
     >
       {mobileOpen && (
@@ -121,8 +120,8 @@ export default function AppShell({
       <aside className="admin-sidebar" id="account-sidebar">
         <a
           className="sidebar-brand"
-          href="/"
-          onClick={(event) => go(event, "/")}
+          href={admin ? "/admin" : "/"}
+          onClick={(event) => go(event, admin ? "/admin" : "/")}
         >
           <Brand tenant={tenant} large />
         </a>

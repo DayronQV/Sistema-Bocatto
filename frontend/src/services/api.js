@@ -119,8 +119,8 @@ export async function api(
   return raw ? body : (body.data ?? body);
 }
 
-export async function getWorkers(page = 1, signal) {
-  const response = await fetch(`${apiBaseUrl}/workers?page=${page}`, {
+export async function getUsers(page = 1, signal) {
+  const response = await fetch(`${apiBaseUrl}/users?page=${page}`, {
     headers: { Accept: "application/json" },
     credentials: "same-origin",
     signal,
@@ -131,7 +131,7 @@ export async function getWorkers(page = 1, signal) {
     if (response.status === 401)
       window.dispatchEvent(new Event("auth:expired"));
     throw new ApiError(
-      body.message || "No pudimos cargar los trabajadores.",
+      body.message || "No pudimos cargar los usuarios.",
       response.status,
     );
   }

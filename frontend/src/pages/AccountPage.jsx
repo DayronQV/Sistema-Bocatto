@@ -25,7 +25,7 @@ export default function AccountPage({ user, tenant, onUpdated }) {
   const [busy, setBusy] = useState(false);
   const roles = {
     admin: "Administrador",
-    worker: "Trabajador",
+    dispatcher: "Despachador",
     customer: "Cliente",
   };
 

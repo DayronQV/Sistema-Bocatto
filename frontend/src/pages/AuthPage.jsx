@@ -3,13 +3,14 @@ import AuthLayout from "../components/AuthLayout";
 import Field from "../components/Field";
 import Icon from "../components/Icon";
 import { api } from "../services/api";
+import { loginDestination } from "../services/navigation";
 
 export default function AuthPage({
   tenant,
   register,
   navigate,
   onAuthenticated,
-  returnTo = "/cuenta",
+  returnTo = "/catalogo",
 }) {
   const [values, setValues] = useState({
     name: "",
@@ -53,7 +54,7 @@ export default function AuthPage({
         data,
       });
       onAuthenticated(user);
-      navigate(user.role === "customer" ? returnTo : "/cuenta", true);
+      navigate(loginDestination(user.role, returnTo), true);
     } catch (error) {
       setErrors(error.errors || {});
       setMessage(
@@ -187,7 +188,7 @@ export default function AuthPage({
         <a
           href={
             (register ? "/login" : "/registro") +
-            (returnTo !== "/cuenta"
+            (returnTo !== "/catalogo"
               ? "?continuar=" + encodeURIComponent(returnTo)
               : "")
           }
@@ -195,7 +196,7 @@ export default function AuthPage({
             event.preventDefault();
             navigate(
               (register ? "/login" : "/registro") +
-                (returnTo !== "/cuenta"
+                (returnTo !== "/catalogo"
                   ? "?continuar=" + encodeURIComponent(returnTo)
                   : ""),
             );
@@ -204,10 +205,6 @@ export default function AuthPage({
           {register ? "Iniciar sesión" : "Crear cuenta"}
         </a>
       </div>
-      <p className="access-help">
-        Si necesitas restablecer tu contraseña, contacta al administrador del
-        negocio.
-      </p>
     </AuthLayout>
   );
 }
