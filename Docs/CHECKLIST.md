@@ -62,8 +62,22 @@
 - [x] Diseño revisado en escritorio, móvil de 320/390 píxeles y tableta de 768 píxeles, sin desbordamiento horizontal.
 - [x] Datos ficticios de la prueba manual retirados sin modificar cuentas iniciales ni catálogo.
 
-## F06–F08 — Funcionalidades y validación
+## F06 — Pagos simulados y confirmación
 
-- [ ] F06: pagos simulados y confirmación.
-- [ ] F07: atención, seguimiento y cancelación elegible.
+- [x] Diez tarjetas ficticias exclusivas de BOCATTO: cinco con USD 100 iniciales y cinco con USD 0; sin tarjetas por cliente ni reposición automática.
+- [x] Formulario de pago con titular, número, vencimiento y CVV ficticios; ayuda para practicar y confirmación en pantalla.
+- [x] Validación del servidor: saldo, titular, CVV, vigencia, disponibilidad y propiedad del pedido.
+- [x] Pendientes con vigencia de 24 horas y máximo de tres intentos procesados; repeticiones idempotentes no consumen intentos.
+- [x] Cobro único, estado Pagado/Recibido, historial inicial y vaciado del carrito en una transacción.
+- [x] Rechazo sin descuento ni atención; fallos técnicos revierten todas las operaciones.
+- [x] Referencias enmascaradas y credenciales excluidas de respuestas, registros comerciales, logs y datos conservados en sesión.
+- [x] Pruebas de dos procesos simultáneos sobre el mismo pedido y sobre la misma tarjeta, con PostgreSQL aislado.
+- [x] Migraciones y seeder ejecutados; formato PHP y compilación React correctos.
+- [x] Suite completa: 186 pruebas y 952 comprobaciones correctas.
+- [x] Navegador: rechazo sin saldo, reintento aprobado, confirmación al recargar, carrito vacío y bloqueo de segundo cobro; vistas de escritorio, móvil y tableta.
+- [x] Cuenta y compra ficticias de la revisión retiradas; las diez tarjetas quedan con sus saldos iniciales.
+
+## F07–F08 — Atención y validación
+
+- [ ] F07: atención y seguimiento de pedidos.
 - [ ] F08: validación integral y entrega.

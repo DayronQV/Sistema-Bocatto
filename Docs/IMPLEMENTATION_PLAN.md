@@ -12,7 +12,7 @@ El flujo objetivo es: catálogo público → carrito → autenticación del clie
 
 No se implementarán promociones, descuentos, reportes, caja, POS, ventas presenciales, facturación electrónica, costos de envío, retiro en local, pasarelas externas, cobros reales, inventario cuantitativo ni gestión de repartidores o GPS.
 
-El alcance excluye notificaciones automáticas y generación de facturas PDF. No agregar control de stock ni jobs o colas para avisos o documentos excluidos. Los productos tendrán disponibilidad manual; la compra y el seguimiento se confirmarán mediante pantallas consultadas por el usuario.
+El alcance excluye notificaciones automáticas, generación de facturas PDF, cancelaciones de pedidos pagados y devoluciones de saldo ficticio. No agregar control de stock ni jobs o colas para avisos o documentos excluidos. Los productos tendrán disponibilidad manual; la compra y el seguimiento se confirmarán mediante pantallas consultadas por el usuario.
 
 ## 2. Secuencia de implementación
 
@@ -24,7 +24,7 @@ El alcance excluye notificaciones automáticas y generación de facturas PDF. No
 | F04 | Administración y catálogo público | F03 | RF-05, RF-06, RF-07 |
 | F05 | Carrito, checkout y registro del pedido | F04 | RF-08, RF-09, RF-10 |
 | F06 | Pagos simulados y confirmación | F05 | RF-11, RF-12 |
-| F07 | Atención y seguimiento de pedidos | F06 | RF-13, RF-14; devolución de RF-12 |
+| F07 | Atención y seguimiento de pedidos | F06 | RF-13, RF-14 |
 | F08 | Validación integral y entrega | F01–F07 | Todos los RF y RNF vigentes |
 
 Las pruebas y la seguridad se incorporarán en cada fase, no únicamente en F08. Los detalles por concretar se especifican antes de las tareas que dependen de ellos. La secuencia no representa fechas ni duraciones comprometidas.
@@ -114,7 +114,7 @@ Las pruebas y la seguridad se incorporarán en cada fase, no únicamente en F08.
 
 **Objetivo:** reproducir un pago en línea con tarjetas ficticias y saldos simulados, sin dinero real ni proveedor externo.
 
-**Previo:** resolver PV-03 (fixtures, saldo, ámbito, vigencia, reintentos y expiración). Definir la operación de devolución necesaria para F07 conforme a PV-02 antes de habilitarla.
+**Reglas del simulador:** diez tarjetas exclusivas de BOCATTO, compartidas entre sus clientes; cinco con USD 100 iniciales y cinco con USD 0. Los pendientes vencen a las 24 horas y admiten tres intentos procesados. Las repeticiones idempotentes no consumen intentos ni saldo adicional. Los formularios inválidos no cuentan como intento de pago.
 
 **Actividades:**
 - Implementar un simulador interno separado de vistas y controladores, con datos de prueba predefinidos y protegidos. No crear un panel de administración de tarjetas ni conectar una pasarela bancaria.
@@ -122,7 +122,6 @@ Las pruebas y la seguridad se incorporarán en cada fase, no únicamente en F08.
 - Implementar validación de tarjeta y saldo, cálculo de importe en servidor y registro de intentos y resultado con referencia interna, tenant, importe, fecha y estado.
 - Aplicar transacciones y control de concurrencia (por ejemplo, bloqueo de saldo y restricciones de unicidad según el diseño) para garantizar un único descuento y aprobación por pedido. No confiar en el navegador para aprobar pagos.
 - Ante aprobación, marcar el pago como Pagado y el pedido como Recibido, vaciar el carrito y mostrar «Compra exitosa» con número, resumen, total y acceso al seguimiento. Ante rechazo, informar el resultado y permitir reintentar el mismo pedido según la política acordada.
-- Preparar la operación interna de devolución ficticia, integrada y verificable, sin módulo independiente.
 
 **Criterio de cierre:** una tarjeta ficticia válida produce un único cobro simulado; tarjetas desconocidas, vencidas, con CVV incorrecto o saldo insuficiente se rechazan sin descuento. Repetir o enviar solicitudes simultáneas no duplica pedidos ni cobros ni permite un saldo inconsistente. Refrescar la confirmación no vuelve a cobrar. Ningún dato sensible se registra o expone.
 
@@ -132,15 +131,12 @@ Las pruebas y la seguridad se incorporarán en cada fase, no únicamente en F08.
 
 **Objetivo:** completar el ciclo operativo del pedido y permitir al cliente consultar su progreso.
 
-**Previo:** resolver PV-02 (estado límite, motivos y excepciones de cancelación/devolución).
-
 **Actividades:**
 - Implementar la lista operativa y detalle de pedidos pagados del administrador y trabajador de cada negocio. Mostrar al trabajador solo productos, cantidades y datos de entrega necesarios; restringir datos fiscales.
 - Implementar transiciones de atención: Recibido → En preparación → En camino → Entregado. Registrar fecha, usuario y pedido de cada cambio, y mantener separados los estados de pago y atención.
-- Implementar la cancelación excepcional por el administrador según la política validada, registrando el motivo y ejecutando la devolución ficticia una sola vez. Conservar el historial y no habilitar pedidos cancelados.
 - Implementar historial y detalle de pedidos propios del cliente, mostrando estado de pago y atención actualizado al volver a consultar. No requerir GPS ni tiempo real.
 
-**Criterio de cierre:** un pedido pagado avanza hasta Entregado y el cliente propietario puede ver cada cambio. Se rechazan transiciones inválidas, accesos cruzados, preparación sin pago y modificaciones de pago por personal operativo. Una cancelación elegible registra el motivo y devuelve el saldo ficticio una sola vez; un trabajador no puede cancelarla ni reembolsarla.
+**Criterio de cierre:** un pedido pagado avanza hasta Entregado y el cliente propietario puede ver cada cambio. Se rechazan transiciones inválidas, accesos cruzados, preparación sin pago y modificaciones de pago por personal operativo.
 
 **RNF prioritarios:** RNF-01, RNF-02, RNF-03, RNF-04, RNF-05, RNF-12.
 
@@ -154,12 +150,12 @@ Las pruebas y la seguridad se incorporarán en cada fase, no únicamente en F08.
 - Ejecutar pruebas unitarias, funcionales e integración con PostgreSQL, cubriendo todos los criterios de aceptación de `REQUIREMENTS.md`.
 - Probar el flujo completo con BOCATTO y el segundo local como tenants independientes, el mismo correo en ambos, administradores, trabajadores y clientes; incorporar un tercer negocio de prueba mediante sus datos iniciales, sin modificar la lógica de la aplicación.
 - Verificar autenticación, restablecimiento administrativo, autorización, aislamiento sin contexto y por solicitudes manipuladas a la API REST, validación de entradas, CSRF, XSS, inyección SQL, privacidad, imágenes, secretos y seguridad de sesiones. Comprobar que el simulador no admite datos bancarios reales.
-- Probar concurrencia, reintentos, fallos parciales, cambios de precios, estados inválidos y devoluciones repetidas; comprobar integridad y trazabilidad.
+- Probar concurrencia, reintentos, fallos parciales, cambios de precios y estados inválidos; comprobar integridad y trazabilidad.
 - Validar experiencia de compra en español, navegación con teclado, diseño adaptable y navegadores acordados. Realizar pruebas de rendimiento con carga representativa (meta propuesta: p95 de hasta 2 segundos para operaciones habituales del servidor) y registrar resultados.
 - Configurar respaldos protegidos y ensayar restauración (frecuencia diaria propuesta); revisar la configuración de despliegue, HTTPS si corresponde y ausencia de secretos en el repositorio.
 - Actualizar README, arquitectura, mapa real del código y checklist; preparar datos ficticios para la demostración y documentar incidencias o limitaciones. No habilitar cobros reales.
 
-**Criterio de cierre:** los RF vigentes cumplen sus criterios, los RNF se verifican contra las metas acordadas y no quedan fallos de seguridad o aislamiento bloqueantes. Se demuestra el flujo completo desde el registro de un negocio hasta la entrega de un pedido, más el rechazo y la cancelación de prueba. La instalación y las pruebas son reproducibles y las limitaciones quedan documentadas.
+**Criterio de cierre:** los RF vigentes cumplen sus criterios, los RNF se verifican contra las metas acordadas y no quedan fallos de seguridad o aislamiento bloqueantes. Se demuestra el flujo completo desde el registro de un negocio hasta la entrega de un pedido, además del rechazo de pagos de prueba. La instalación y las pruebas son reproducibles y las limitaciones quedan documentadas.
 
 ## 4. Seguridad y trazabilidad transversal
 
@@ -186,8 +182,6 @@ No se considerará completa una fase si sus pruebas de aislamiento o seguridad a
 | --- | --- | --- |
 | PT-01 | F01 / antes de F02 | Versiones compatibles, subdominios locales, cookies y puertos. |
 | PT-02 | F03 | Sesiones Laravel con cookies por host, CSRF y mismo origen; restablecimiento exclusivo por el administrador, sin recuperación pública ni notificaciones. |
-| PV-03 | F06 | Tarjetas ficticias, saldos, ámbito, vigencia, reintentos y expiración. |
-| PV-02 | Antes de implementar devolución en F06/F07 | Política de cancelación y excepciones de devolución. |
 | PV-04 | F01 para planificación; antes de F08 para aceptación | Infraestructura, carga, retención, respaldo y recuperación; concretar antes los requisitos que afecten la recopilación de datos. |
 
 El simulador de pagos es interno y utiliza datos ficticios. Las especificaciones de cada fase deben ser coherentes con los requerimientos y la arquitectura.

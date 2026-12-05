@@ -2,7 +2,7 @@
 
 **Motor:** PostgreSQL 16. **Aplicación:** Laravel. **Estrategia:** una base y tablas compartidas con aislamiento por `tenant_id`.
 
-El modelo cubre negocios, usuarios, catálogo, carrito, pedidos y pagos ficticios. No incluye inventario, notificaciones, facturas PDF, promociones, caja ni pasarelas bancarias. Los dos negocios de demostración no limitan el número de tenants.
+El modelo cubre negocios, usuarios, catálogo, carrito, pedidos y pagos ficticios. No incluye inventario, notificaciones, facturas PDF, promociones, caja, pasarelas bancarias, cancelaciones de pedidos pagados ni devoluciones de saldo. Los dos negocios de demostración no limitan el número de tenants.
 
 ## 1. Puntos que deben concretarse antes de implementar
 
@@ -10,8 +10,6 @@ Los siguientes puntos afectan al diseño. Las propuestas indicadas no constituye
 
 | Punto | Efecto en el modelo |
 | --- | --- |
-| **PV-02: cancelación.** Falta el estado límite exacto y sus excepciones. | Conservar motivo, responsable y devolución única. No habilitar la operación hasta concretar la política; nunca cancelar un pedido entregado. |
-| **PV-03: tarjetas ficticias.** Faltan ámbito del saldo, fixtures, vencimiento, reintentos y expiración de pedidos pendientes. | La tabla `demo_cards` se propone **por tenant**, para evitar compartir saldo entre negocios. Esa parte del esquema queda condicionada a PV-03; un saldo global exigiría otro diseño. |
 | **PV-04: operación y retención.** No existen metas definitivas de carga, conservación ni recuperación. | Dimensionar índices y respaldos con datos representativos. No programar borrados automáticos de pedidos, usuarios o pagos sin esta especificación. |
 
 Las migraciones de `tenants` y `users` definen la pertenencia al negocio y el correo único por tenant. La autenticación utiliza sesiones de Laravel y cookies por host. Solo el administrador restablece contraseñas de trabajadores y clientes de su negocio, sin tokens de recuperación públicos ni una tabla comercial adicional.
@@ -132,8 +130,8 @@ Se admiten hasta 50 productos distintos por carrito. Las escrituras validan su r
 | `cart_revision` | `bigint` | Versión de la selección confirmada; positiva. |
 | `checkout_key` | `uuid` | Clave de idempotencia de la confirmación. |
 | `request_hash` | `char(64)` | Huella de los datos normalizados del checkout, sin datos de tarjeta. |
-| `payment_status` | `varchar(16)` | `pending`, `paid`, `failed` o `refunded`. Inicial: `pending`. |
-| `fulfillment_status` | `varchar(16)` | `received`, `preparing`, `on_way`, `delivered` o `cancelled`; NULL antes del pago. |
+| `payment_status` | `varchar(16)` | `pending`, `paid` o `failed`. Inicial: `pending`. |
+| `fulfillment_status` | `varchar(16)` | `received`, `preparing`, `on_way` o `delivered`; NULL antes del pago. |
 | `total` | `numeric(12,2)` | Mayor que cero; suma de los detalles, calculada por Laravel. |
 | `billing_name` | `varchar(180)` | Nombres y apellidos del cliente al comprar. |
 | `billing_email` | `varchar(254)` | Correo facilitado para ese pedido. |
@@ -161,9 +159,9 @@ Los datos de cliente, entrega e importes constituyen una **instantánea inmutabl
 
 `UNIQUE (tenant_id, order_id, product_id)`. El importe de línea se calcula como `unit_price * quantity`; no necesita otra columna. Un pedido debe tener al menos una línea. Los detalles quedan inmutables después del checkout, incluido cuando cambia el catálogo.
 
-### 4.9. `demo_cards` — Fixtures del simulador, condicionados a PV-03
+### 4.9. `demo_cards` — Tarjetas ficticias del simulador
 
-**Propuesta técnica por tenant; confirmar el ámbito del saldo antes de su migración.** No hay interfaz para administrar tarjetas.
+BOCATTO dispone de diez tarjetas compartidas: cinco con USD 100 iniciales y cinco con USD 0, sin pertenencia a clientes. Se conserva `tenant_id` para impedir el uso desde otro negocio; el seeder no carga tarjetas para otros tenants. No hay interfaz para administrarlas ni reponer saldo. Los números ficticios van de `9000000000000001` a `9000000000000010`; titular CLIENTE DE PRUEBA, vencimiento 12/35 y CVV ficticio 123.
 
 | Campo | Tipo | Regla o finalidad |
 | --- | --- | --- |
@@ -175,7 +173,7 @@ Los datos de cliente, entrega e importes constituyen una **instantánea inmutabl
 | `balance` | `numeric(12,2)` | Saldo ficticio no negativo. |
 | `is_active` | `boolean` | Tarjeta habilitada para la demostración. |
 
-`UNIQUE (tenant_id, number_digest)`. La clave HMAC se configura fuera de la base y del repositorio. Los seeders contienen únicamente fixtures ficticios, nunca credenciales reales. Validar titular, vencimiento, CVV y saldo dentro del servicio; limitar intentos. Las credenciales no se incluyen en logs, sesiones ni registros comerciales.
+`UNIQUE (tenant_id, number_digest)`. La clave HMAC deriva de APP_KEY, fuera de la base y del repositorio. Los seeders contienen únicamente fixtures ficticios, nunca credenciales reales. Repetirlos conserva saldos, vencimientos y estados existentes. Validar titular, vencimiento, CVV y saldo dentro del servicio; limitar intentos. Las credenciales no se incluyen en logs, sesiones ni registros comerciales.
 
 ### 4.10. `payment_attempts` — Resultado de cada intento de pago
 
@@ -184,16 +182,15 @@ Los datos de cliente, entrega e importes constituyen una **instantánea inmutabl
 | `order_id` | `bigint` | Pedido del mismo tenant. |
 | `demo_card_id` | `bigint` | Tarjeta de prueba del mismo tenant; NULL si no se identifica una tarjeta válida. |
 | `request_key` | `uuid` | Idempotencia del intento; una clave nueva para un reintento deliberado. |
+| `request_digest` | `char(64)` | HMAC de los datos normalizados; detecta reutilización de clave con otros datos sin conservar el formulario. |
+| `attempt_number` | `smallint` | Entre 1 y 3; único dentro del pedido. |
 | `outcome` | `varchar(16)` | `approved` o `declined`; resultado definitivo del intento. |
 | `result_code` | `varchar(40)` | Código controlado: aprobado, saldo insuficiente, datos inválidos, etc.; sin payload ni detalles sensibles. |
 | `amount` | `numeric(12,2)` | Mayor que cero; debe coincidir con el total del pedido. |
-| `refunded_at` | `timestamptz` | NULL salvo que este cobro aprobado haya sido devuelto. |
 
-El `id` es la referencia interna del intento. `UNIQUE (tenant_id, order_id, request_key)` permite devolver el mismo resultado ante una repetición. Un índice único parcial permite **como máximo un intento aprobado por pedido**. Un intento aprobado exige tarjeta identificada; uno rechazado no descuenta saldo.
+El `id` es la referencia interna del intento. `UNIQUE (tenant_id, order_id, request_key)` permite devolver el mismo resultado ante una repetición. `UNIQUE (tenant_id, order_id, attempt_number)` evita duplicar el número de intento. Un índice único parcial permite **como máximo un intento aprobado por pedido**. Un intento aprobado exige tarjeta identificada; uno rechazado no descuenta saldo. Los formularios inválidos no crean filas; la repetición idempotente no consume un intento.
 
-Una devolución conserva `outcome = 'approved'` y completa `refunded_at`: así el índice sigue impidiendo un segundo cobro. El motivo y responsable de la cancelación se guardan en `order_status_history`, en la misma transacción. No se permiten devoluciones parciales ni hace falta una tabla de devoluciones.
-
-### 4.11. `order_status_history` — Atención y cancelación
+### 4.11. `order_status_history` — Historial de atención
 
 | Campo | Tipo | Regla o finalidad |
 | --- | --- | --- |
@@ -201,9 +198,8 @@ Una devolución conserva `outcome = 'approved'` y completa `refunded_at`: así e
 | `actor_id` | `bigint` | Cuenta responsable, del mismo tenant. |
 | `from_status` | `varchar(16)` | Estado previo; NULL en la entrada inicial a `received`. |
 | `to_status` | `varchar(16)` | Estado de atención resultante. |
-| `reason` | `text` | NULL salvo cancelación, que exige un motivo no vacío. |
 
-Registros de solo inserción, con los mismos estados de atención de `orders`. La aprobación genera la entrada inicial a `received`, atribuida al cliente que confirmó el pago; las siguientes entradas corresponden al personal autorizado. Registrar aquí el actor, fecha y motivo de la cancelación; `payment_attempts` conserva el resultado financiero ficticio.
+Registros de solo inserción, con los mismos estados de atención de `orders`. La aprobación genera la entrada inicial a `received`, atribuida al cliente que confirmó el pago; las siguientes entradas corresponden al personal autorizado. Cada entrada conserva responsable y fecha; `payment_attempts` conserva el resultado financiero ficticio.
 
 ## 5. Integridad y aislamiento
 
@@ -236,9 +232,10 @@ CREATE UNIQUE INDEX payment_attempts_one_approval
 
 Las FK evitan asociaciones cruzadas; **no filtran las lecturas ni autorizan usuarios**. Laravel debe establecer el tenant por el host válido, aplicar el contexto a todas las consultas y verificar identidad y propiedad del recurso. No confiar en `tenant_id` recibido del cliente ni en el contenido de un token sin validarlo. Las relaciones Eloquent pueden usar sus IDs simples dentro de ese contexto; las FK compuestas constituyen una protección adicional en PostgreSQL.
 
-`User`, `Category` y `Product` utilizan `BelongsToTenant` y `TenantBuilder`: sus consultas se filtran por el
-`TenantContext` actual y las escrituras rechazan pertenencias cruzadas. Los modelos
-comerciales posteriores incorporarán el mismo control. Los seeders utilizan un
+`User`, `Category`, `Product`, `Cart`, `CartItem`, `Order`, `OrderItem`, `DemoCard`,
+`PaymentAttempt` y `OrderStatusHistory` utilizan `BelongsToTenant` y `TenantBuilder`:
+sus consultas se filtran por el `TenantContext` actual y las escrituras rechazan
+pertenencias cruzadas. Los seeders utilizan un
 contexto explícito por negocio; el SQL directo no recibe estos filtros automáticamente.
 
 El modelo base no exige RLS ni esquemas por tenant. RLS puede evaluarse como protección adicional con roles y contexto de conexión correctamente configurados; no sustituye autorización ni pruebas de aislamiento.
@@ -248,9 +245,9 @@ El modelo base no exige RLS ni esquemas por tenant. RLS puede evaluarse como pro
 - `CHECK` para precios e importes positivos, cantidades y revisiones positivas, saldo no negativo y valores válidos de roles/estados.
 - `CHECK (email = lower(btrim(email)))` junto a la unicidad por tenant.
 - En `carts`: `CHECK ((user_id IS NULL) <> (guest_token_hash IS NULL))`.
-- En intentos: aprobar exige `demo_card_id IS NOT NULL`; `refunded_at` solo se admite en aprobados y no puede ser anterior a `created_at`.
-- En historial: estados permitidos y motivo no vacío al cancelar; el estado previo solo es NULL al registrar `received`.
-- En pedidos: `pending/failed` implica atención NULL; `paid` implica `received/preparing/on_way/delivered`; `refunded` implica `cancelled`. Escribir el CHECK con pruebas explícitas de NULL para que un valor desconocido no lo eluda.
+- En intentos: aprobar exige `demo_card_id IS NOT NULL`.
+- En historial: estados permitidos; el estado previo solo es NULL al registrar `received`.
+- En pedidos: `pending/failed` implica atención NULL; `paid` implica `received/preparing/on_way/delivered`. Escribir el CHECK con pruebas explícitas de NULL para que un valor desconocido no lo eluda.
 
 La existencia de detalles, su suma, la propiedad del carrito por el cliente, el rol del comprador/actor, los estados anteriores y la coincidencia entre pago y pedido son reglas **entre filas o tablas**. Validarlas en servicios transaccionales; no intentar resolverlas mediante CHECK con consultas a otras tablas. No introducir triggers generales ni un motor de reglas.
 
@@ -284,22 +281,20 @@ Las FK no crean índices automáticamente en las columnas hijas. Revisar cobertu
 3. Para una compra nueva, consultar productos y categorías vigentes, comprobar disponibilidad y calcular el total. Si difiere de lo mostrado al cliente, solicitar nueva confirmación antes de crear el pedido. Coordinar estos registros durante la transacción para evitar validar una versión y guardar otra.
 4. Insertar pedido y detalles históricos en la misma transacción. El carrito no se vacía todavía.
 
-**Control de selección pendiente:** el cliente puede modificar productos o abrir la edición de los datos de entrega. Abrir una edición incrementa la revisión del carrito. Al confirmar una nueva revisión se marca el pendiente anterior con `superseded_at` y se crea su reemplazo en la misma transacción. Si falla la confirmación, el anterior sigue vigente. Una repetición de la confirmación devuelve el mismo pedido, sin reescribir sus detalles. El simulador de pagos deberá rechazar pedidos reemplazados y operar solo sobre el pendiente vigente. Las políticas de expiración de PV-03 se concretan antes del simulador.
+**Control de selección pendiente:** el cliente puede modificar productos o abrir la edición de los datos de entrega. Abrir una edición incrementa la revisión del carrito. Al confirmar una nueva revisión se marca el pendiente anterior con `superseded_at` y se crea su reemplazo en la misma transacción. Si falla la confirmación, el anterior sigue vigente. Una repetición de la confirmación devuelve el mismo pedido, sin reescribir sus detalles. El simulador rechaza pedidos reemplazados, con una revisión de carrito distinta, vencidos o con tres intentos procesados. La vigencia se calcula como `created_at + 24 horas`, sin columna ni estado adicional.
 
 ### Procesar el pago ficticio
 
 1. Validar cliente, tenant y clave del intento. Bloquear el carrito cuando intervenga, el pedido y después la tarjeta, siempre en un orden consistente. Usar transacciones cortas y bloqueos de filas (`FOR UPDATE`).
-2. Si la clave ya tiene resultado, devolverlo. Si existe un cobro aprobado, no volver a descontar. Un reintento deliberado usa otra clave, dentro de la política de PV-03.
+2. Si la clave ya tiene resultado y la huella coincide, devolverlo; rechazar su reutilización con otros datos. Si existe un cobro aprobado, no volver a descontar. Un reintento deliberado usa otra clave, hasta tres intentos procesados por pedido durante su vigencia de 24 horas. Volver a comprobar disponibilidad y respetar el importe histórico del pedido.
 3. Validar el fixture en memoria sin persistir los campos del formulario. Un rechazo crea un intento rechazado y deja el pedido sin atención, con pago `failed`; conserva el carrito y el saldo.
 4. Una aprobación descuenta saldo, registra el intento aprobado, cambia el pedido a `paid/received`, inserta el estado inicial y vacía la selección comprada aumentando su revisión. Todo se confirma en **un solo commit**.
 
 El índice de aprobación única complementa los bloqueos, pero por sí solo no protege el saldo de una tarjeta utilizada por pedidos distintos. El carrito no se vacía si falla la transacción. Los errores técnicos no se convierten en aprobaciones ni se registran con payloads sensibles.
 
-### Atender y cancelar
+### Atender pedidos
 
 Bloquear el pedido antes de comprobar la transición e insertar su historial. Solo se avanza por `received → preparing → on_way → delivered` y con pago confirmado.
-
-En una cancelación elegible, comprobar administrador y PV-02, bloquear también la tarjeta del cobro aprobado, devolver exactamente su importe una vez, completar `refunded_at`, pasar a `refunded/cancelled` e insertar el motivo y responsable. Repetir la solicitud devuelve el resultado existente, sin otro abono. Una devolución revierte saldo mediante una nueva operación transaccional; no elimina el cobro ni el pedido.
 
 ## 8. Implementación en Laravel
 
@@ -309,8 +304,8 @@ En una cancelación elegible, comprobar administrador y PV-02, bloquear también
 | F03 | `users.auth_version`; sesiones por host, autorización, desactivación y restablecimiento administrativo de contraseñas. |
 | F04 | `categories`, `products`. |
 | F05 | `carts`, `cart_items`, `orders`, `order_items`. |
-| F06 | `demo_cards`, `payment_attempts` y entrada inicial de `order_status_history`. Confirmar PV-03 antes. |
-| F07 | Transiciones operativas e integración de la cancelación con el simulador. Confirmar PV-02 antes. |
+| F06 | `demo_cards`, `payment_attempts` y entrada inicial de `order_status_history`; restricciones de estados sin reembolsos mediante migración incremental. |
+| F07 | Transiciones operativas y seguimiento de pedidos pagados. |
 
 - Crear migraciones incrementales. Para usuarios existentes, asignar su tenant antes de imponer `NOT NULL`; no inventar un negocio por defecto. Eliminar el índice global de correo al establecer su unicidad compuesta.
 - Usar modelos singulares convencionales: `Tenant`, `User`, `Category`, `Product`, `Cart`, `CartItem`, `Order`, `OrderItem`, `DemoCard`, `PaymentAttempt`, `OrderStatusHistory`.
@@ -332,7 +327,6 @@ En una cancelación elegible, comprobar administrador y PV-02, bloquear también
 - Cambiar el catálogo o desactivar una cuenta no altera el pedido histórico.
 - Intentos concurrentes producen un solo cobro aprobado por pedido y nunca saldo negativo.
 - Cada transición tiene responsable y fecha; no se atienden pedidos sin pagar ni se alteran pagos desde el flujo operativo.
-- Cancelar dos veces no devuelve saldo dos veces ni permite cobrar de nuevo el pedido reembolsado.
 - Formularios, logs, excepciones, sesiones y respuestas no conservan números completos ni CVV ficticios o reales.
 
 ## 10. Referencias

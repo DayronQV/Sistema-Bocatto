@@ -24,8 +24,9 @@ Definir el alcance y los criterios de diseño de una plataforma multitenant de p
 | Pedido pendiente | El cliente puede abrir su edición. Al confirmar cambios, el pedido anterior queda reemplazado sin alterar sus datos originales y se registra el nuevo pendiente. Solo el pendiente vigente admite pago. | RF-08, RF-10 |
 | Pago | Simulador interno con tarjetas ficticias predefinidas y saldo de prueba. Valida titular, número, vencimiento, CVV ficticio e importe calculado en el servidor. No admite tarjetas reales ni utiliza una pasarela externa. | RF-11, RF-12, RNF-03 |
 | Confirmación | Una aprobación habilita el pedido como Recibido y muestra el número, resumen y total de la compra en pantalla. El saldo ficticio se descuenta una sola vez. | RF-12 |
+| Tarjetas de demostración | Diez tarjetas compartidas exclusivamente en BOCATTO, sin asignación a clientes: cinco con saldo inicial de USD 100 y cinco con USD 0. Titular CLIENTE DE PRUEBA, vencimiento 12/35 y CVV ficticio 123. Repetir el seeder conserva los saldos actuales; los demás negocios no reciben estas tarjetas. | RF-11 |
+| Vigencia y reintentos | Cada pendiente vence a las 24 horas desde su creación y admite tres intentos procesados. Repetir una misma clave devuelve su resultado sin consumir otro intento. Un formulario inválido no crea un intento; las solicitudes se limitan además a cinco por minuto y cliente. | RF-10, RF-11, RF-12 |
 | Atención | Recibido → En preparación → En camino → Entregado. El administrador y trabajador actualizan el estado de pedidos pagados; el cliente consulta los propios. | RF-13, RF-14 |
-| Cancelación | El administrador gestiona la cancelación excepcional y la devolución ficticia según la política de PV-02, conservando motivo, historial y una única devolución. | RF-12, RF-13 |
 | Contexto comercial | Interfaz en español, moneda USD y zona horaria America/Guayaquil. | RN-05, RNF-05 |
 | Negocios independientes | BOCATTO y cada local tienen sus propios usuarios, catálogo, carritos, pedidos y pagos. Los locales son tenants, no sucursales de BOCATTO. | RF-01, RF-02, RNF-10 |
 
@@ -39,7 +40,7 @@ Definir el alcance y los criterios de diseño de una plataforma multitenant de p
 - El alta de otro tenant amplía los datos de los seeders y utiliza la misma estructura, sin crear bases, duplicar tablas ni modificar la lógica de la aplicación.
 - Middleware para identificar el tenant, autenticación y autorización de las operaciones privadas.
 - Consultas restringidas, policies y restricciones de integridad para impedir asociaciones y accesos entre negocios.
-- Transacciones y control de concurrencia para evitar pedidos, cobros y devoluciones duplicados.
+- Transacciones y control de concurrencia para evitar pedidos y cobros duplicados.
 - Docker Compose para los entornos PHP, Node.js y PostgreSQL. Composer y NPM mantienen sus dependencias y archivos de bloqueo por separado.
 
 ## 4. Seguridad y consistencia
@@ -62,6 +63,7 @@ La plataforma cubre catálogo, carrito, checkout, pago simulado y atención de p
 - Promociones, cupones, descuentos, reportes ni estadísticas de ventas.
 - Ventas presenciales, caja, POS, arqueos, nómina ni contabilidad.
 - Cobros reales, pasarelas externas ni panel de administración de tarjetas.
+- Cancelaciones de pedidos pagados, devoluciones ni reembolsos de saldo ficticio.
 - Retiro en local, cargos de envío, gestión de repartidores, rutas, GPS ni aplicaciones móviles nativas.
 
 Los productos se marcan manualmente como disponibles o no disponibles. La confirmación de compra y el seguimiento se consultan en pantalla. El registro de datos de facturación en el checkout no implica emitir una factura.
@@ -70,8 +72,6 @@ Los productos se marcan manualmente como disponibles o no disponibles. La confir
 
 | Código | Área | Detalle | Referencia |
 | --- | --- | --- | --- |
-| PV-02 | Cancelaciones | Estado límite, motivos y tratamiento de excepciones de devolución. | RF-12, RF-13 |
-| PV-03 | Simulador | Tarjetas ficticias, saldos, ámbito, vigencia, reintentos y expiración de pedidos pendientes. | RF-11, RF-12 |
 | PV-04 | Operación | Infraestructura, carga, retención, respaldos y objetivos de recuperación y rendimiento. | RNF-03, RNF-06, RNF-07, RNF-08 |
 | PT-01 | Entorno | Configuración local de subdominios, puertos y compatibilidad de dependencias. | F01, F02 |
 

@@ -282,7 +282,8 @@ Cerrar sesión no expone el carrito privado al siguiente visitante.
 cédula de 10 dígitos, celular de 10 dígitos que empieza por 09, dirección y referencia.
 No solicita ciudad ni consulta registros oficiales. La entrega cuesta USD 0,00.
 Registrar el pedido lo deja **pendiente de pago**, conserva el carrito y todavía
-no habilita su preparación. El pago simulado corresponde a F06.
+no habilita su preparación. «Continuar al pago» abre `/pedidos/{id}/pagar`.
+El alcance no incluye cancelaciones de pedidos pagados ni devoluciones de saldo ficticio.
 
 La API recibe la revisión y huella del carrito, vuelve a comprobar disponibilidad
 y precios, y solicita confirmar de nuevo si el resumen cambió. Cada confirmación
@@ -293,7 +294,7 @@ Una transacción y restricciones únicas protegen frente a confirmaciones simult
 El pedido guarda nombres, precios y datos de entrega originales. «Modificar pedido»
 permite volver al carrito; confirmar la edición crea otro pedido pendiente y marca
 el anterior como reemplazado, conservando su información. El pedido reemplazado
-no podrá pagarse cuando se integre el simulador.
+no puede pagarse en el simulador.
 
 | Método y ruta bajo `/api` | Acceso |
 | --- | --- |
@@ -305,10 +306,59 @@ no podrá pagarse cuando se integre el simulador.
 | `POST /orders` | Cliente: registra pendiente, con CSRF y límite de intentos |
 
 Las cuatro migraciones de compras se aplican con el mismo `php artisan migrate`.
-No se crean pedidos ni clientes de ejemplo mediante seeders. La suite PostgreSQL
-incluye 164 pruebas y 723 comprobaciones para el conjunto implementado; también se
+No se crean pedidos ni clientes de ejemplo mediante seeders. Las pruebas PostgreSQL
+cubren el conjunto implementado; también se
 verificaron en navegador el flujo de compra, la elección de carrito y las vistas
 de escritorio, móvil y tableta. La compilación React está comprobada.
+
+## Pagos simulados
+
+El cliente confirma sus datos en `/checkout` y paga el pedido pendiente en
+`/pedidos/{id}/pagar`. Solo se admiten tarjetas ficticias habilitadas para BOCATTO.
+El panel «Ver tarjetas ficticias disponibles para practicar» permite elegir una
+y completar el formulario con datos de demostración. No hay conexión bancaria.
+
+| Tarjetas ficticias | Saldo inicial por tarjeta |
+| --- | --- |
+| `9000000000000001` a `9000000000000005` | USD 100,00 |
+| `9000000000000006` a `9000000000000010` | USD 0,00 |
+
+Todas usan titular `CLIENTE DE PRUEBA`, vencimiento `12/35` y CVV ficticio `123`.
+Son diez tarjetas compartidas por los clientes de BOCATTO; no se crean por cuenta
+ni para otros negocios. Cada pago aprobado reduce el saldo de la tarjeta elegida.
+Los valores de prueba son públicos para la práctica; su validación en base de
+datos usa HMAC del número y hash del CVV. No se guardan credenciales completas
+en pedidos, intentos, sesiones, logs ni respuestas de error.
+
+El pedido vence a las 24 horas desde su creación y admite tres intentos procesados.
+Un formulario inválido no cuenta como intento. Repetir la misma clave y datos
+recupera el resultado original; no cobra ni consume otro intento. Un rechazo
+mantiene el carrito y el saldo. Se limitan las solicitudes a cinco por minuto y cliente.
+
+Al aprobar, una transacción descuenta el saldo una vez, marca `paid/received`,
+registra el estado inicial, vacía la selección comprada y muestra «Compra exitosa»
+en el detalle del pedido. Recargar la confirmación no ejecuta otro cobro.
+El cliente consulta ahí el estado Recibido; los controles operativos siguientes
+corresponden a F07. No hay cancelaciones de pagados ni devoluciones.
+
+| Método y ruta bajo `/api` | Acceso |
+| --- | --- |
+| `GET /payment-cards` | Cliente activo: referencias enmascaradas y saldo del negocio |
+| `POST /orders/{order}/payments` | Cliente propietario, CSRF, UUID de intento y límite de solicitudes |
+
+`DatabaseSeeder` carga las tarjetas después de los negocios y el catálogo.
+Para cargarlas por separado, con las migraciones aplicadas:
+
+```powershell
+docker compose exec -T app php artisan db:seed --class=DemoCardSeeder --no-interaction
+```
+
+Repetir el seeder conserva los saldos gastados. No restablece tarjetas existentes.
+Las pruebas incluyen solicitudes repetidas y dos procesos concurrentes sobre un
+mismo pedido o una misma tarjeta en PostgreSQL, con esquemas temporales aislados.
+La suite completa tiene 186 pruebas y 952 comprobaciones correctas. React compila;
+el rechazo, reintento, aprobación, vaciado y confirmación se verificaron en navegador,
+incluidas vistas de escritorio, móvil y tableta.
 
 ## Datos iniciales de negocios y administradores
 

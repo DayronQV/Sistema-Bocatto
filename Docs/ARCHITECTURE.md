@@ -321,6 +321,21 @@ ficticio y saldo disponible, utilizando el total calculado
 por la aplicación. Los datos de prueba se provisionarán
 mediante seeders o fixtures, sin un panel de tarjetas.
 
+`DemoPayments` opera dentro de la transacción de `ShoppingCart` y bloquea
+usuario, carrito, pedido, productos, categorías y tarjeta en un orden consistente.
+El seeder carga diez tarjetas solo en BOCATTO, cinco con USD 100 iniciales
+y cinco con USD 0, con saldo compartido entre sus clientes de prueba.
+No carga tarjetas de otros negocios ni repone saldos existentes.
+La base conserva HMAC del número, hash del CVV y una huella HMAC del intento;
+las claves HMAC derivan de APP_KEY, conservada fuera del repositorio.
+
+Un pendiente admite tres intentos procesados y vence a las 24 horas de su creación.
+La expiración se verifica al consultar y pagar, sin colas ni borrado automático.
+Las repeticiones de una clave devuelven su resultado original; los índices únicos
+y bloqueos evitan descuentos duplicados. Un fallo técnico revierte intento, saldo,
+pedido, historial y vaciado del carrito. El pago se limita además a cinco
+solicitudes por minuto y cliente.
+
 El flujo será: catálogo público → carrito → autenticación
 del cliente → checkout → pago simulado → confirmación
 de compra → atención y seguimiento del pedido.
@@ -375,7 +390,7 @@ no vacía el carrito ni representa una compra pagada.
 
 Las operaciones críticas utilizarán transacciones,
 restricciones de integridad y control de concurrencia
-para evitar pedidos, cobros o devoluciones duplicados,
+para evitar pedidos o cobros duplicados,
 incluso ante solicitudes repetidas o simultáneas.
 Se registrarán referencias, tenant, pedido, importe,
 fecha y resultado, sin datos sensibles de tarjeta.
@@ -389,12 +404,10 @@ El trabajador accederá solo a los datos necesarios para
 la atención y entrega, sin modificar pagos ni acceder a
 datos fiscales innecesarios.
 
-La cancelación excepcional corresponderá al administrador
-y devolverá el saldo ficticio una sola vez, conservando
-motivo e historial, sin un módulo independiente de devoluciones.
-Antes de implementarla se resolverá PV-02. Los fixtures,
-saldos, ámbito, vigencia, reintentos y expiración de pedidos
-pendientes se definirán conforme a PV-03.
+La pantalla de pago se abre en `/pedidos/{id}/pagar`. Tras aprobar, el cliente
+consulta la confirmación, referencia enmascarada y estado Recibido en el detalle.
+Los pendientes vencidos o sin intentos permiten volver al carrito y confirmar
+un nuevo pedido, conservando el historial anterior.
 
 ## 10. Pruebas
 
@@ -416,8 +429,7 @@ Se priorizarán las pruebas de:
   de precios manipulados o productos de otro negocio.
 - Aprobación y rechazo de tarjetas ficticias, concurrencia,
   reintentos y ausencia de datos sensibles en registros.
-- Transiciones de atención válidas, prohibición de atender
-  pedidos sin pago y devolución ficticia una sola vez.
+- Transiciones de atención válidas y prohibición de atender pedidos sin pago.
 
 Las pruebas de integración con PostgreSQL deberán
 verificar las restricciones y el aislamiento de datos.
@@ -439,6 +451,7 @@ verificar las restricciones y el aislamiento de datos.
 - El sistema funcionará exclusivamente en línea.
 - No se implementarán ventas presenciales ni puntos de venta.
 - No se integrarán pasarelas externas ni cobros reales.
+- No se implementarán cancelaciones de pedidos pagados, devoluciones ni reembolsos de saldo ficticio.
 - No se implementarán promociones, descuentos, reportes,
   estadísticas de ventas, caja, inventario cuantitativo,
   insumos, recetas, proveedores, nómina ni contabilidad.
@@ -458,7 +471,7 @@ verificar las restricciones y el aislamiento de datos.
 - El frontend React se comunica con Laravel exclusivamente mediante la API REST.
 - No se incorporarán patrones arquitectónicos complejos
   sin una necesidad justificada.
-- Los detalles de negocio de PV-02 a PV-04 se especifican
+- Los detalles de negocio de PV-04 se especifican
   antes de implementar los procesos correspondientes.
 
 ## 13. Documentación relacionada

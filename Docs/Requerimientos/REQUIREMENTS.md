@@ -28,7 +28,6 @@ Facilitar la compra en línea de comida rápida y la atención de pedidos de cad
 - Registro de datos de facturación y entrega a domicilio gratuita.
 - Pago simulado con tarjetas ficticias y confirmación de compra en pantalla.
 - Gestión de cuentas de trabajadores, atención de pedidos y seguimiento por estados.
-- Cancelación administrativa y devolución simulada cuando corresponda, sin módulo independiente de devoluciones.
 
 ### 3.2. Excluido
 
@@ -36,7 +35,7 @@ Promociones, cupones y descuentos; ventas presenciales, POS, caja, arqueos y cua
 
 Se excluyen expresamente el control de existencias y movimientos de inventario, las notificaciones automáticas (correo, SMS, push o centro de notificaciones) y la generación de facturas PDF. La disponibilidad de productos se marcará manualmente como disponible o no disponible; las cantidades del carrito y del pedido no constituyen un control de stock. La confirmación de compra y el seguimiento se consultarán en pantalla, sin envío de avisos.
 
-Los pedidos y pagos se conservarán para la operación y su historial. No se requiere un módulo separado de ventas, facturación, reportes o administración de tarjetas.
+Los pedidos y pagos se conservarán para la operación y su historial. No se implementarán cancelaciones de pedidos pagados, devoluciones ni reembolsos de saldo ficticio. No se requiere un módulo separado de ventas, facturación, reportes o administración de tarjetas.
 
 ## 4. Actores
 
@@ -44,7 +43,7 @@ Los pedidos y pagos se conservarán para la operación y su historial. No se req
 | --- | --- |
 | Visitante | Consultar el catálogo público de un negocio y acceder al registro de clientes o inicio de sesión. |
 | Cliente | Comprar en su negocio, gestionar su carrito, completar el checkout, pagar con tarjeta ficticia y consultar sus pedidos. |
-| Administrador del negocio | Acceder con la cuenta entregada por el proveedor y administrar las categorías, productos, cuentas de trabajadores y pedidos de su tenant. Puede cancelar pedidos elegibles y gestionar devoluciones simuladas. |
+| Administrador del negocio | Acceder con la cuenta entregada por el proveedor y administrar las categorías, productos, cuentas de trabajadores y pedidos de su tenant. |
 | Trabajador | Consultar los pedidos pagados de su negocio, sus productos y datos de entrega necesarios, y actualizar los estados de atención. |
 | Proveedor de la plataforma | Definir en los seeders los datos iniciales del negocio y su administrador, ejecutar la carga y entregar al dueño su dirección de acceso y credenciales. Es un operador técnico, no un rol de cuenta de negocio. |
 
@@ -155,7 +154,11 @@ La cédula se valida por formato de 10 dígitos, sin consultas a registros ofici
 
 El sistema deberá proporcionar un simulador interno de pagos, sin conexión bancaria ni dinero real, con tarjetas de prueba previamente definidas y saldos ficticios. Deberá validar el número ficticio, titular, vencimiento, código de seguridad de prueba y saldo suficiente, según el total calculado en el servidor. Solo se admitirán tarjetas expresamente habilitadas para pruebas; no se aceptarán tarjetas reales ni números arbitrarios. Las tarjetas de prueba se proporcionarán mediante datos iniciales de demostración, sin un módulo de gestión de tarjetas para usuarios.
 
-**Criterio de aceptación:** una tarjeta de prueba válida con saldo suficiente permite aprobar una operación; una tarjeta desconocida, vencida, con código incorrecto o saldo insuficiente produce un rechazo comprensible sin descontar saldo ni habilitar el pedido.
+Para la demostración, BOCATTO dispone de diez tarjetas compartidas entre sus clientes: cinco con saldo inicial de USD 100 y cinco con USD 0, sin tarjetas por cliente ni carga automática para otros negocios. Todas usan titular CLIENTE DE PRUEBA, vencimiento 12/35 y CVV ficticio 123. Los saldos gastados no se reponen al repetir la carga inicial.
+
+Cada pedido admite tres intentos procesados durante las 24 horas siguientes a su creación. Las solicitudes repetidas con la misma clave y datos no consumen otro intento. Los formularios inválidos se rechazan antes de procesar un pago. Un rechazo permite otro intento mientras no se haya alcanzado el límite ni vencido el pedido; se limitan además las solicitudes a cinco por minuto y cliente.
+
+**Criterio de aceptación:** una tarjeta de prueba válida con saldo suficiente permite aprobar una operación; una tarjeta desconocida, vencida, con código incorrecto o saldo insuficiente produce un rechazo comprensible sin descontar saldo ni habilitar el pedido. Se rechazan el cuarto intento, los pedidos vencidos, reemplazados o cuya selección cambió sin una nueva confirmación.
 
 #### RF-12. Verificación, registro y resultado de la compra
 
@@ -171,9 +174,7 @@ Tras una aprobación, se mostrará una pantalla de «Compra exitosa» o «Pago e
 
 El administrador y el trabajador deberán poder consultar los pedidos pagados de su negocio, su detalle de productos, cantidades y datos necesarios para la entrega, y actualizar el estado conforme al flujo de la sección 9. El trabajador no tendrá acceso a datos fiscales que no necesite ni podrá modificar el pago. Los cambios de estado deberán registrar fecha, usuario y pedido.
 
-El administrador podrá cancelar pedidos pagados aún no entregados cuando no sea posible atenderlos, registrando el motivo y efectuando la devolución del saldo ficticio mediante el simulador. La devolución deberá realizarse una sola vez y conservar los registros. Las condiciones exactas de cancelación se detallarán antes de implementar esta excepción (PV-02).
-
-**Criterio de aceptación:** el personal autorizado puede avanzar un pedido pagado hasta su entrega; las transiciones inválidas, los pedidos ajenos y los pedidos sin pago confirmado se rechazan. Una cancelación autorizada devuelve el saldo ficticio una sola vez y deja trazabilidad.
+**Criterio de aceptación:** el personal autorizado puede avanzar un pedido pagado hasta su entrega; las transiciones inválidas, los pedidos ajenos y los pedidos sin pago confirmado se rechazan.
 
 #### RF-14. Consulta y seguimiento de pedidos del cliente
 
@@ -190,7 +191,7 @@ Las condiciones de seguridad son obligatorias desde el inicio. Las metas de rend
 | RNF-01 | Seguridad de acceso | Almacenar contraseñas mediante hash seguro, proteger sesiones y cookies, usar HTTPS en producción, limitar intentos de autenticación y recuperación, y comprobar permisos en el servidor. Verificar cierre de sesión, accesos sin permiso y bloqueo de cuentas desactivadas. |
 | RNF-02 | Aislamiento multitenant | Restringir consultas, autenticación, recuperación de contraseña, archivos privados, carritos y operaciones al tenant válido. No confiar en identificadores enviados por el navegador. Probar lectura y escritura cruzada, sesiones y correos iguales en al menos dos negocios, incluyendo solicitudes sin contexto de tenant. |
 | RNF-03 | Privacidad y seguridad de pagos | Recopilar solo información necesaria; restringir datos personales, fiscales y de entrega según el rol. Aceptar exclusivamente tarjetas ficticias identificadas como pruebas. No almacenar ni registrar números completos, CVV o credenciales bancarias reales; evitar guardar el número completo o CVV de prueba en pedidos, pagos, registros técnicos o sesiones. Los datos de validación de fixtures de prueba deberán mantenerse protegidos; registrar solo referencias y datos enmascarados cuando se necesiten. Verificar que entradas sensibles no se filtren a logs ni respuestas. |
-| RNF-04 | Integridad y consistencia | Validar cantidades, precios, importes y asociaciones en el servidor; usar precisión decimal, restricciones de integridad y transacciones para operaciones críticas. Evitar pedidos, descuentos de saldo y devoluciones duplicados, incluso ante concurrencia. Verificar con solicitudes repetidas, simultáneas y fallos parciales. |
+| RNF-04 | Integridad y consistencia | Validar cantidades, precios, importes y asociaciones en el servidor; usar precisión decimal, restricciones de integridad y transacciones para operaciones críticas. Evitar pedidos y descuentos de saldo duplicados, incluso ante concurrencia. Verificar con solicitudes repetidas, simultáneas y fallos parciales. |
 | RNF-05 | Usabilidad y accesibilidad básica | Interfaces en español, navegación clara, botones identificables, formularios etiquetados, mensajes comprensibles y diseño adaptable a móviles y computadoras. Verificar los flujos de compra y atención con teclado y pantallas de ambos tipos. |
 | RNF-06 | Rendimiento | Como meta inicial, el percentil 95 del tiempo de respuesta del servidor será de hasta 2 segundos en operaciones habituales de catálogo, carrito y consultas de pedidos, bajo una carga de prueba acordada. Validar mediante pruebas de carga con datos representativos. |
 | RNF-07 | Respaldo y recuperación | Realizar respaldos periódicos protegidos de los datos y archivos necesarios. Se propone un respaldo diario y una prueba de restauración antes del despliegue. Acordar retención y objetivos de recuperación (PV-04). |
@@ -198,7 +199,7 @@ Las condiciones de seguridad son obligatorias desde el inicio. Las metas de rend
 | RNF-09 | Mantenibilidad | Organizar el código por responsabilidades y documentar instalación, configuración y despliegue. Mantener pruebas automatizadas de autenticación, aislamiento, carrito, pagos y estados. Verificar que una instalación pueda reproducirse con la documentación. |
 | RNF-10 | Capacidad de crecimiento | Permitir incorporar negocios ampliando sus datos iniciales en seeders, sin desplegar otra aplicación, duplicar tablas ni modificar la lógica de negocio. Verificar el alta de un negocio adicional sin afectar los existentes. |
 | RNF-11 | Seguridad de entradas y aplicación | Validar entradas y archivos en el servidor, proteger contra CSRF, XSS e inyección SQL, limitar formatos y tamaños de imágenes y mantener secretos fuera del repositorio. Probar archivos inválidos, solicitudes manipuladas y acceso a rutas no autorizadas. |
-| RNF-12 | Trazabilidad y verificación de pagos | Registrar acciones relevantes de usuarios, cambios de estado, resultados de pago y devoluciones con tenant, fecha, responsable o referencia interna, sin datos sensibles. El navegador no podrá decidir que un pago fue aprobado. Verificar rechazo de resultados manipulados y consistencia del historial. |
+| RNF-12 | Trazabilidad y verificación de pagos | Registrar acciones relevantes de usuarios, cambios de estado y resultados de pago con tenant, fecha, responsable o referencia interna, sin datos sensibles. El navegador no podrá decidir que un pago fue aprobado. Verificar rechazo de resultados manipulados y consistencia del historial. |
 
 ## 7. Reglas de negocio
 
@@ -212,10 +213,10 @@ Las condiciones de seguridad son obligatorias desde el inicio. Las metas de rend
 | RN-06 | Solo una aprobación válida del simulador habilita el pedido para atención. No se efectúan cobros reales. |
 | RN-07 | El estado del pago y el estado de atención son independientes. El personal no puede marcar un pago como aprobado manualmente. |
 | RN-08 | Los datos obligatorios de facturación y entrega se registran antes de procesar el pago. |
-| RN-09 | Cada pedido puede tener como máximo un cobro simulado aprobado; reintentos y devoluciones no deben duplicar operaciones. |
+| RN-09 | Cada pedido puede tener como máximo un cobro simulado aprobado; los reintentos no deben duplicar operaciones. |
 | RN-10 | El administrador gestiona solo su negocio; el trabajador atiende pedidos pagados sin administrar usuarios, catálogo ni pagos. |
 | RN-11 | El cliente solo consulta sus propios pedidos del negocio donde está autenticado. |
-| RN-12 | La cancelación de un pedido pagado no entregado corresponde al administrador y exige registrar la devolución ficticia cuando proceda. El historial se conserva. |
+| RN-12 | Los pedidos pagados siguen el flujo de atención hasta la entrega, sin cancelación ni devolución de saldo. El historial se conserva. |
 
 ## 8. Especificaciones por concretar
 
@@ -223,8 +224,6 @@ Los siguientes detalles se especifican antes de implementar los procesos corresp
 
 | Código | Tema | Pendiente | Relación |
 | --- | --- | --- | --- |
-| PV-02 | Cancelaciones | Precisar hasta qué estado se admite la cancelación, motivos y manejo de excepciones de devolución. La responsabilidad del administrador y la devolución simulada ya están definidas. | RF-12, RF-13 |
-| PV-03 | Simulador | Definir tarjetas ficticias, saldos, ámbito de los saldos, vigencia y política de reintentos/expiración de pedidos pendientes. No se requiere elegir una pasarela externa para esta versión. | RF-11, RF-12 |
 | PV-04 | Operación | Validar carga esperada, infraestructura, retención de datos, respaldos y objetivos de recuperación. | RNF-03, RNF-06, RNF-07, RNF-08 |
 
 La integración con proveedores de pagos reales o Sandbox está fuera del alcance.
@@ -248,9 +247,8 @@ La integración con proveedores de pagos reales o Sandbox está fuera del alcanc
 | En preparación | El negocio prepara los alimentos. | En camino |
 | En camino | El pedido salió hacia su destino. | Entregado |
 | Entregado | El pedido llegó al cliente. | Ninguna |
-| Cancelado | Excepción administrativa con motivo y devolución cuando corresponda. | Ninguna |
 
-El flujo normal es `Recibido → En preparación → En camino → Entregado`. La cancelación es excepcional y se rige por PV-02. Un pedido pendiente o con pago fallido no entra en el flujo operativo.
+El flujo de atención es `Recibido → En preparación → En camino → Entregado`. Un pedido pendiente o con pago fallido no entra en el flujo operativo.
 
 ### 9.2. Estados del pago
 
@@ -259,7 +257,6 @@ El flujo normal es `Recibido → En preparación → En camino → Entregado`. L
 | Pendiente | No existe aprobación del simulador. |
 | Pagado | El simulador confirmó el cobro ficticio. |
 | Fallido | El intento fue rechazado; puede reintentarse según la política definida. |
-| Reembolsado | El saldo ficticio previamente descontado fue devuelto. |
 
 Los estados de pago no pueden modificarse mediante los controles de atención del pedido.
 
@@ -271,7 +268,6 @@ Los estados de pago no pueden modificarse mediante los controles de atención de
 - Explorar el catálogo, agregar varios productos, revisar el carrito y completar el checkout con los datos de facturación y entrega.
 - Probar pagos ficticios aprobados y rechazados, saldo insuficiente, vencimiento, duplicados y concurrencia; verificar confirmación de compra y ausencia de cobros reales.
 - Atender un pedido desde Recibido hasta Entregado y consultar su estado con la cuenta del cliente propietario.
-- Comprobar la cancelación administrativa y devolución ficticia sin duplicados, conforme a la política validada.
 - Verificar los RNF, especialmente seguridad, aislamiento, privacidad e integridad.
 - Completar todo el flujo sin módulos de caja, reportes, promociones, inventario, notificaciones automáticas ni generación de facturas, incluidas las PDF. La disponibilidad será manual y la confirmación y el seguimiento se consultarán en pantalla.
 
@@ -282,6 +278,6 @@ Los estados de pago no pueden modificarse mediante los controles de atención de
 | Requerimientos funcionales vigentes | 16 |
 | Requerimientos no funcionales | 12 |
 | Reglas de negocio | 12 |
-| Especificaciones de negocio por concretar | 4 |
+| Especificaciones de negocio por concretar | 1 |
 
 El sistema comprende catálogo, carrito, checkout, pago simulado y atención de pedidos, con seguridad y aislamiento multitenant como condiciones transversales. La disponibilidad de productos es manual; la confirmación y el seguimiento se consultan en pantalla. La recuperación de acceso de RF-04 utiliza un mecanismo compatible con la exclusión de notificaciones automáticas, especificado antes de F03.
