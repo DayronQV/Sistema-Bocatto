@@ -59,6 +59,8 @@ Route::middleware('web')->group(function (): void {
             Route::post('/orders', [OrderController::class, 'store'])->middleware('throttle:account-sensitive')->name('api.orders.store');
         });
         Route::get('/auth/me', [AuthController::class, 'me'])->name('api.auth.me');
+        Route::patch('/auth/profile', [AuthController::class, 'updateProfile'])
+            ->middleware('throttle:account-sensitive')->name('api.auth.profile');
         Route::post('/auth/logout', [AuthController::class, 'logout'])->name('api.auth.logout');
         Route::put('/auth/password', [AuthController::class, 'changePassword'])
             ->middleware('throttle:account-sensitive')->name('api.auth.password');

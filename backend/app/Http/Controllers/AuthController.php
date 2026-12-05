@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\ChangePasswordRequest;
 use App\Http\Requests\CreateAccountRequest;
 use App\Http\Requests\LoginRequest;
+use App\Http\Requests\UpdateProfileRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -81,6 +82,44 @@ class AuthController extends Controller
     public function me(Request $request): UserResource
     {
         return new UserResource($request->user());
+    }
+
+    /** Guarda el perfil propio y protege el cambio de correo con la contraseña actual. */
+    public function updateProfile(UpdateProfileRequest $request): JsonResponse
+    {
+        try {
+            $user = DB::transaction(function () use ($request): User {
+                $user = User::whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+                $user->fill($request->safe()->only(['name', 'email']));
+
+                if ($user->isDirty('email')) {
+                    if (! Hash::check((string) $request->validated('current_password'), $user->password)) {
+                        throw ValidationException::withMessages(['current_password' => 'La contraseña actual no es correcta.']);
+                    }
+
+                    $user->email_verified_at = null;
+                    $user->remember_token = Str::random(60);
+                    $user->auth_version++;
+                }
+
+                $user->save();
+
+                return $user;
+            });
+        } catch (UniqueConstraintViolationException $exception) {
+            if ($exception->index !== 'users_tenant_id_email_unique') {
+                throw $exception;
+            }
+
+            throw ValidationException::withMessages(['email' => 'El correo ya está registrado en este negocio.']);
+        }
+
+        Auth::guard('web')->setUser($user);
+        if ($user->wasChanged('email')) {
+            $this->refreshSession($request, $user);
+        }
+
+        return (new UserResource($user))->response()->header('Cache-Control', 'no-store, private');
     }
 
     public function logout(Request $request): JsonResponse
