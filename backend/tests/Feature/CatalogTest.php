@@ -124,6 +124,38 @@ class CatalogTest extends TenantTestCase
         $this->requestTo($cookies, $this->bocatto, 'GET', '/api/catalog/products/'.$product->id.'/image')->assertNotFound();
     }
 
+    public function test_image_revalidation_reuses_bytes_without_bypassing_visibility_or_tenant(): void
+    {
+        $product = app(TenantContext::class)->run($this->bocatto, function (): Product {
+            $product = Product::factory()->create();
+            $product->image_path = 'catalog/'.$this->bocatto->id.'/original.png';
+            Storage::disk('local')->put($product->image_path, file_get_contents(database_path('seeders/assets/bocatto/pizza.png')));
+            $product->save();
+
+            return $product;
+        });
+        $cookies = [];
+        $path = '/api/catalog/products/'.$product->id.'/image';
+        $first = $this->requestTo($cookies, $this->bocatto, 'GET', $path)->assertOk();
+        $etag = $first->headers->get('ETag');
+        $this->assertNotEmpty($etag);
+        $this->assertStringContainsString('no-cache', $first->headers->get('Cache-Control'));
+        $this->assertStringContainsString('private', $first->headers->get('Cache-Control'));
+        $this->requestTo($cookies, $this->bocatto, 'GET', $path, [], ['If-None-Match' => $etag])->assertStatus(304);
+        $foreign = [];
+        $this->requestTo($foreign, $this->other, 'GET', $path, [], ['If-None-Match' => $etag])->assertNotFound();
+        app(TenantContext::class)->run($this->bocatto, function () use ($product): void {
+            $newPath = 'catalog/'.$this->bocatto->id.'/replacement.png';
+            Storage::disk('local')->copy($product->image_path, $newPath);
+            $product->image_path = $newPath;
+            $product->save();
+        });
+        $changed = $this->requestTo($cookies, $this->bocatto, 'GET', $path, [], ['If-None-Match' => $etag])->assertOk();
+        $this->assertNotSame($etag, $changed->headers->get('ETag'));
+        app(TenantContext::class)->run($this->bocatto, fn () => $product->update(['is_active' => false]));
+        $this->requestTo($cookies, $this->bocatto, 'GET', $path, [], ['If-None-Match' => $changed->headers->get('ETag')])->assertNotFound();
+    }
+
     public function test_catalog_models_reject_queries_without_a_business(): void
     {
         app(TenantContext::class)->clear();

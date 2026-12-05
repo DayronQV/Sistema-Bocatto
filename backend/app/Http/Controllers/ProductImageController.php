@@ -21,6 +21,6 @@ class ProductImageController extends Controller
             abort_unless($product->is_active && $product->category?->is_active, 404);
         }
 
-        return $images->response($product, $private);
+        return $images->response($product, $private, $request);
     }
 }

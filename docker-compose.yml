@@ -1,12 +1,16 @@
 services:
   app:
+    init: true
     build:
       context: .
       dockerfile: docker/app/Dockerfile
     volumes:
       - ./backend:/var/www/backend
+      - backend_vendor:/var/www/backend/vendor
     ports:
       - "8000:8000"
+    environment:
+      PHP_CLI_SERVER_WORKERS: 4
     depends_on:
       db:
         condition: service_healthy
@@ -39,4 +43,5 @@ services:
 
 volumes:
   pgdata:
+  backend_vendor:
   node_modules:

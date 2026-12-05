@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Product;
 use App\Tenancy\TenantContext;
+use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
@@ -30,15 +31,23 @@ class CatalogImages
         }
     }
 
-    public function response(Product $product, bool $private): StreamedResponse
+    public function response(Product $product, bool $private, Request $request): StreamedResponse
     {
         $path = $product->image_path;
         abort_unless(is_string($path) && $this->validPath($path) && Storage::disk('local')->exists($path), 404);
 
-        return Storage::disk('local')->response($path, null, [
+        $response = Storage::disk('local')->response($path, null, [
             'X-Content-Type-Options' => 'nosniff',
-            'Cache-Control' => $private ? 'no-store, private' : 'no-store',
+            'Cache-Control' => $private ? 'no-store, private' : 'private, no-cache',
         ], 'inline');
+
+        // El navegador reutiliza la foto solo después de validar de nuevo su visibilidad.
+        if (! $private) {
+            $response->setEtag(hash('sha256', $path.'|'.$product->updated_at->format('Uu')));
+            $response->isNotModified($request);
+        }
+
+        return $response;
     }
 
     private function validPath(string $path): bool

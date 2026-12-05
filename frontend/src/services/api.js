@@ -1,4 +1,4 @@
-const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || "/api").replace(
+const apiBaseUrl = (import.meta.env?.VITE_API_BASE_URL || "/api").replace(
   /\/$/,
   "",
 );
@@ -12,16 +12,52 @@ export class ApiError extends Error {
   }
 }
 
+let csrfToken = null,
+  csrfRequest = null,
+  csrfGeneration = 0;
+
+function clearCsrf() {
+  csrfToken = null;
+  csrfRequest = null;
+  csrfGeneration++;
+}
+
+// Reutiliza el token de la sesión y comparte su carga entre escrituras simultáneas.
+async function getCsrf() {
+  if (csrfToken) return csrfToken;
+  if (!csrfRequest) {
+    const generation = csrfGeneration;
+    const pending = api("/auth/csrf", { notifyUnauthorized: false })
+      .then((data) => {
+        if (generation === csrfGeneration) csrfToken = data.csrf_token;
+        return data.csrf_token;
+      })
+      .finally(() => {
+        if (csrfRequest === pending) csrfRequest = null;
+      });
+    csrfRequest = pending;
+  }
+  return csrfRequest;
+}
+
 // La sesión viaja en una cookie HttpOnly; las escrituras incluyen el token CSRF.
 export async function api(
   path,
-  { method = "GET", data, signal, notifyUnauthorized = true, raw = false } = {},
+  {
+    method = "GET",
+    data,
+    signal,
+    notifyUnauthorized = true,
+    raw = false,
+    csrfRetried = false,
+  } = {},
 ) {
   const headers = { Accept: "application/json" };
 
   if (!["GET", "HEAD"].includes(method)) {
-    const csrf = await api("/auth/csrf", { signal });
-    headers["X-CSRF-TOKEN"] = csrf.csrf_token;
+    headers["X-CSRF-TOKEN"] = await getCsrf();
+    if (signal?.aborted)
+      throw new DOMException("Solicitud cancelada", "AbortError");
     if (!(data instanceof FormData))
       headers["Content-Type"] = "application/json";
   }
@@ -40,6 +76,27 @@ export async function api(
   });
   const body =
     response.status === 204 ? {} : await response.json().catch(() => ({}));
+
+  if (
+    method !== "GET" &&
+    /^\/auth\/(login|register|logout|password|profile)$/.test(path)
+  )
+    clearCsrf();
+  if (response.status === 401 || response.status === 419) clearCsrf();
+  // Un 419 se rechaza antes del controlador: se puede renovar el token y reintentar una vez.
+  if (
+    response.status === 419 &&
+    !["GET", "HEAD"].includes(method) &&
+    !csrfRetried
+  )
+    return api(path, {
+      method,
+      data,
+      signal,
+      notifyUnauthorized,
+      raw,
+      csrfRetried: true,
+    });
 
   if (!response.ok) {
     const message =
