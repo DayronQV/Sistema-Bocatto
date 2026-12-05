@@ -10,8 +10,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-/** Conserva la selección de un visitante o cliente, siempre dentro de su negocio. */
-#[Fillable(['user_id', 'guest_token_hash', 'revision'])]
+/** Conserva la selección de un cliente autenticado dentro de su negocio. */
+#[Fillable(['user_id', 'revision'])]
 class Cart extends Model
 {
     /** @use HasFactory<CartFactory> */

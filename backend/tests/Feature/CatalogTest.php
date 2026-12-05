@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\User;
 use App\Tenancy\TenantContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Storage;
@@ -11,19 +12,23 @@ use Tests\TenantTestCase;
 
 class CatalogTest extends TenantTestCase
 {
+    private User $customer;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->createCatalogTables();
         Storage::fake('local');
+        $this->customer = $this->createAccount($this->bocatto);
     }
 
-    public function test_public_menu_is_readable_without_login_and_contains_only_its_business(): void
+    public function test_authenticated_menu_contains_only_its_business(): void
     {
         $own = app(TenantContext::class)->run($this->bocatto, fn () => Product::factory()->create(['name' => 'Pizza propia', 'price' => '8.50']));
         app(TenantContext::class)->run($this->other, fn () => Product::factory()->create(['name' => 'Producto ajeno']));
         app(TenantContext::class)->run($this->bocatto, fn () => Product::factory()->create(['is_active' => false]));
         $cookies = [];
+        $this->loginAs($cookies, $this->customer)->assertOk();
         $this->requestTo($cookies, $this->bocatto, 'GET', '/api/catalog/products')
             ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $own->id)
             ->assertJsonPath('data.0.price', '8.50')->assertJsonPath('data.0.currency', 'USD')
@@ -39,6 +44,7 @@ class CatalogTest extends TenantTestCase
             return Product::factory()->create(['category_id' => $category->id]);
         });
         $cookies = [];
+        $this->loginAs($cookies, $this->customer)->assertOk();
         $this->requestTo($cookies, $this->bocatto, 'GET', '/api/catalog/products')->assertOk()->assertJsonCount(0, 'data');
         $this->requestTo($cookies, $this->bocatto, 'GET', '/api/catalog/categories')->assertOk()->assertJsonCount(0, 'data');
         $this->requestTo($cookies, $this->bocatto, 'GET', '/api/catalog/products/'.$product->id)->assertNotFound();
@@ -49,6 +55,7 @@ class CatalogTest extends TenantTestCase
     {
         $product = app(TenantContext::class)->run($this->bocatto, fn () => Product::factory()->create(['is_available' => false]));
         $cookies = [];
+        $this->loginAs($cookies, $this->customer)->assertOk();
         $this->requestTo($cookies, $this->bocatto, 'GET', '/api/catalog/products/'.$product->id)
             ->assertOk()->assertJsonPath('data.is_available', false)->assertJsonPath('data.can_order', false);
         $this->requestTo($cookies, $this->bocatto, 'GET', '/api/catalog/products?available=1')
@@ -64,6 +71,7 @@ class CatalogTest extends TenantTestCase
         });
         app(TenantContext::class)->run($this->other, fn () => Product::factory()->create());
         $cookies = [];
+        $this->loginAs($cookies, $this->customer)->assertOk();
         $this->requestTo($cookies, $this->bocatto, 'GET', '/api/catalog/categories')
             ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.products_count', 2);
     }
@@ -79,6 +87,7 @@ class CatalogTest extends TenantTestCase
             return [$category, $first];
         });
         $cookies = [];
+        $this->loginAs($cookies, $this->customer)->assertOk();
         $this->requestTo($cookies, $this->bocatto, 'GET', '/api/catalog/products?q=PIZZA&category_id='.$category->id.'&min_price=6&max_price=10&sort=price_desc')
             ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $first->id);
         $this->requestTo($cookies, $this->bocatto, 'GET', '/api/catalog/products?max_price=8')
@@ -93,6 +102,7 @@ class CatalogTest extends TenantTestCase
             Product::factory()->count(14)->create(['category_id' => $category->id]);
         });
         $cookies = [];
+        $this->loginAs($cookies, $this->customer)->assertOk();
         $this->requestTo($cookies, $this->bocatto, 'GET', '/api/catalog/products?page=2')
             ->assertOk()->assertJsonCount(2, 'data')->assertJsonPath('meta.total', 14);
         $this->requestTo($cookies, $this->bocatto, 'GET', '/api/catalog/products?page=-1&sort=password&min_price=9&max_price=2')
@@ -103,6 +113,7 @@ class CatalogTest extends TenantTestCase
     {
         $other = app(TenantContext::class)->run($this->other, fn () => Product::factory()->create());
         $cookies = [];
+        $this->loginAs($cookies, $this->customer)->assertOk();
         $this->requestTo($cookies, $this->bocatto, 'GET', '/api/catalog/products/'.$other->id)->assertNotFound();
         $this->requestTo($cookies, $this->bocatto, 'GET', '/api/catalog/products/'.$other->id.'/image')->assertNotFound();
     }
@@ -118,6 +129,7 @@ class CatalogTest extends TenantTestCase
             return $product;
         });
         $cookies = [];
+        $this->loginAs($cookies, $this->customer)->assertOk();
         $this->requestTo($cookies, $this->bocatto, 'GET', '/api/catalog/products/'.$product->id.'/image')
             ->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff')->assertHeader('Content-Type', 'image/png');
         app(TenantContext::class)->run($this->bocatto, fn () => $product->update(['is_active' => false]));
@@ -135,6 +147,7 @@ class CatalogTest extends TenantTestCase
             return $product;
         });
         $cookies = [];
+        $this->loginAs($cookies, $this->customer)->assertOk();
         $path = '/api/catalog/products/'.$product->id.'/image';
         $first = $this->requestTo($cookies, $this->bocatto, 'GET', $path)->assertOk();
         $etag = $first->headers->get('ETag');
@@ -143,6 +156,7 @@ class CatalogTest extends TenantTestCase
         $this->assertStringContainsString('private', $first->headers->get('Cache-Control'));
         $this->requestTo($cookies, $this->bocatto, 'GET', $path, [], ['If-None-Match' => $etag])->assertStatus(304);
         $foreign = [];
+        $this->loginAs($foreign, $this->otherAdministrator)->assertOk();
         $this->requestTo($foreign, $this->other, 'GET', $path, [], ['If-None-Match' => $etag])->assertNotFound();
         app(TenantContext::class)->run($this->bocatto, function () use ($product): void {
             $newPath = 'catalog/'.$this->bocatto->id.'/replacement.png';
@@ -161,5 +175,38 @@ class CatalogTest extends TenantTestCase
         app(TenantContext::class)->clear();
         $this->expectException(AuthorizationException::class);
         Product::count();
+    }
+
+    public function test_catalog_categories_products_details_and_images_require_login(): void
+    {
+        $product = app(TenantContext::class)->run($this->bocatto, fn () => Product::factory()->create());
+        $cookies = [];
+        foreach (['/api/catalog/categories', '/api/catalog/products', '/api/catalog/products/'.$product->id, '/api/catalog/products/'.$product->id.'/image'] as $path) {
+            $this->requestTo($cookies, $this->bocatto, 'GET', $path)->assertUnauthorized();
+        }
+    }
+
+    public function test_logout_and_deactivation_prevent_reusing_cached_images(): void
+    {
+        $product = app(TenantContext::class)->run($this->bocatto, function (): Product {
+            $product = Product::factory()->create();
+            $product->image_path = 'catalog/'.$this->bocatto->id.'/image.png';
+            Storage::disk('local')->put($product->image_path, file_get_contents(database_path('seeders/assets/bocatto/pizza.png')));
+            $product->save();
+
+            return $product;
+        });
+        $cookies = [];
+        $this->loginAs($cookies, $this->customer)->assertOk();
+        $path = '/api/catalog/products/'.$product->id.'/image';
+        $etag = $this->requestTo($cookies, $this->bocatto, 'GET', $path)->assertOk()->headers->get('ETag');
+        $this->requestTo($cookies, $this->bocatto, 'POST', '/api/auth/logout')->assertOk();
+        $this->requestTo($cookies, $this->bocatto, 'GET', $path, [], ['If-None-Match' => $etag])->assertUnauthorized();
+        $this->loginAs($cookies, $this->customer)->assertOk();
+        app(TenantContext::class)->run($this->bocatto, function (): void {
+            $this->customer->is_active = false;
+            $this->customer->save();
+        });
+        $this->requestTo($cookies, $this->bocatto, 'GET', $path, [], ['If-None-Match' => $etag])->assertUnauthorized();
     }
 }

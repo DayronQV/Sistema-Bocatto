@@ -3,39 +3,56 @@
 namespace Tests\Feature;
 
 use App\Models\Product;
+use App\Models\User;
 use App\Tenancy\TenantContext;
-use Illuminate\Support\Facades\DB;
-use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TenantTestCase;
 
 class ShoppingCartTest extends TenantTestCase
 {
+    private User $customer;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->createShoppingTables();
+        $this->customer = $this->createAccount($this->bocatto);
     }
 
-    public function test_guest_cart_uses_an_http_only_host_cookie_and_server_prices(): void
+    private function customerCookies(): array
+    {
+        $cookies = [];
+        $this->loginAs($cookies, $this->customer)->assertOk();
+
+        return $cookies;
+    }
+
+    public function test_customer_cart_uses_server_prices_and_belongs_only_to_its_account(): void
     {
         $product = app(TenantContext::class)->run($this->bocatto, fn () => Product::factory()->create(['price' => '0.10']));
-        $cookies = [];
+        $cookies = $this->customerCookies();
         $response = $this->requestTo($cookies, $this->bocatto, 'GET', '/api/cart')->assertOk();
         $cart = $response->json('data');
-        $cookie = collect($response->headers->getCookies())->first(fn ($cookie) => $cookie->getName() === 'food_cart');
-        $this->assertTrue($cookie->isHttpOnly());
-        $this->assertNull($cookie->getDomain());
-        $this->assertSame('lax', $cookie->getSameSite());
+        $this->assertNull(collect($response->headers->getCookies())->first(fn ($cookie) => $cookie->getName() === 'food_cart'));
         $this->requestTo($cookies, $this->bocatto, 'POST', '/api/cart/items', ['product_id' => $product->id, 'quantity' => 3, 'revision' => $cart['revision']])
             ->assertOk()->assertJsonPath('data.total', '0.30')->assertJsonPath('data.total_quantity', 3)
-            ->assertJsonMissingPath('data.guest_token_hash')->assertJsonMissingPath('data.user_id');
-        $this->assertSame(64, strlen(DB::table('carts')->value('guest_token_hash')));
+            ->assertJsonMissingPath('data.guest_token_hash')->assertJsonMissingPath('data.user_id')
+            ->assertJsonMissingPath('data.conflict');
+        $this->assertDatabaseHas('carts', ['user_id' => $this->customer->id, 'tenant_id' => $this->bocatto->id, 'guest_token_hash' => null]);
+    }
+
+    public function test_visitors_cannot_read_or_modify_a_cart_even_with_an_old_cookie(): void
+    {
+        $cookies = ['food_cart' => str_repeat('a', 64)];
+        foreach (['GET' => '/api/cart', 'POST' => '/api/cart/items', 'PATCH' => '/api/cart/items/1', 'DELETE' => '/api/cart/items/1'] as $method => $path) {
+            $this->requestTo($cookies, $this->bocatto, $method, $path, ['product_id' => 1, 'quantity' => 1, 'revision' => 1])->assertUnauthorized();
+        }
+        $this->assertDatabaseCount('carts', 0);
     }
 
     public function test_quantity_edit_remove_and_stale_tab_are_handled(): void
     {
         $product = app(TenantContext::class)->run($this->bocatto, fn () => Product::factory()->create(['price' => '5.50']));
-        $cookies = [];
+        $cookies = $this->customerCookies();
         $this->requestTo($cookies, $this->bocatto, 'GET', '/api/cart')->assertOk();
         $cart = $this->requestTo($cookies, $this->bocatto, 'POST', '/api/cart/items', ['product_id' => $product->id, 'quantity' => 1, 'revision' => 1])->assertOk()->json('data');
         $this->requestTo($cookies, $this->bocatto, 'PATCH', '/api/cart/items/'.$product->id, ['quantity' => 2, 'revision' => 1])->assertConflict();
@@ -46,60 +63,47 @@ class ShoppingCartTest extends TenantTestCase
             ->assertOk()->assertJsonPath('data.total', '0.00')->assertJsonCount(0, 'data.items');
     }
 
-    public function test_foreign_products_and_cookie_replay_do_not_mix_businesses(): void
+    public function test_foreign_products_and_session_replays_do_not_mix_businesses(): void
     {
         $product = app(TenantContext::class)->run($this->bocatto, fn () => Product::factory()->create());
         $foreign = app(TenantContext::class)->run($this->other, fn () => Product::factory()->create());
-        $cookies = [];
-        $this->requestTo($cookies, $this->bocatto, 'GET', '/api/cart');
+        $cookies = $this->customerCookies();
+        $this->requestTo($cookies, $this->bocatto, 'GET', '/api/cart')->assertOk();
         $this->requestTo($cookies, $this->bocatto, 'POST', '/api/cart/items', ['product_id' => $foreign->id, 'quantity' => 1, 'revision' => 1])->assertUnprocessable();
         $this->requestTo($cookies, $this->bocatto, 'POST', '/api/cart/items', ['product_id' => $product->id, 'quantity' => 1, 'revision' => 1])->assertOk();
-        $this->requestTo($cookies, $this->other, 'GET', '/api/cart')->assertOk()->assertJsonCount(0, 'data.items');
+        $replay = $cookies;
+        $this->requestTo($replay, $this->other, 'GET', '/api/cart')->assertUnauthorized();
+        $this->loginAs($cookies, $this->customer)->assertOk();
         $this->requestTo($cookies, $this->bocatto, 'GET', '/api/cart')->assertOk()->assertJsonCount(1, 'data.items');
     }
 
-    public function test_guest_selection_is_preserved_after_login_and_is_private_after_logout(): void
+    public function test_cart_survives_logout_and_login_without_exposing_it_to_others(): void
     {
-        $customer = $this->createAccount($this->bocatto);
         $product = app(TenantContext::class)->run($this->bocatto, fn () => Product::factory()->create());
-        $cookies = [];
-        $this->requestTo($cookies, $this->bocatto, 'GET', '/api/cart');
+        $cookies = $this->customerCookies();
+        $this->requestTo($cookies, $this->bocatto, 'GET', '/api/cart')->assertOk();
         $this->requestTo($cookies, $this->bocatto, 'POST', '/api/cart/items', ['product_id' => $product->id, 'quantity' => 2, 'revision' => 1])->assertOk();
-        $this->loginAs($cookies, $customer)->assertOk();
-        $this->requestTo($cookies, $this->bocatto, 'GET', '/api/cart')->assertOk()->assertJsonPath('data.items.0.quantity', 2)->assertJsonPath('data.conflict', null);
         $this->requestTo($cookies, $this->bocatto, 'POST', '/api/auth/logout')->assertOk();
+        $this->requestTo($cookies, $this->bocatto, 'GET', '/api/cart')->assertUnauthorized();
+        $otherCustomer = $this->createAccount($this->bocatto);
+        $this->loginAs($cookies, $otherCustomer)->assertOk();
         $this->requestTo($cookies, $this->bocatto, 'GET', '/api/cart')->assertOk()->assertJsonCount(0, 'data.items');
-        $this->assertDatabaseHas('cart_items', ['product_id' => $product->id, 'quantity' => 2]);
+        $this->loginAs($cookies, $this->customer)->assertOk();
+        $this->requestTo($cookies, $this->bocatto, 'GET', '/api/cart')
+            ->assertOk()->assertJsonPath('data.items.0.quantity', 2)->assertJsonMissingPath('data.conflict');
     }
 
-    #[TestWith(['account', 1])]
-    #[TestWith(['guest', 2])]
-    public function test_existing_and_guest_carts_require_an_explicit_choice(string $choice, int $expectedQuantity): void
+    public function test_cart_choice_endpoint_does_not_exist(): void
     {
-        $customer = $this->createAccount($this->bocatto);
-        $product = app(TenantContext::class)->run($this->bocatto, fn () => Product::factory()->create());
-        $accountCookies = [];
-        $visitorCookies = [];
-        $this->loginAs($accountCookies, $customer)->assertOk();
-        $this->requestTo($accountCookies, $this->bocatto, 'GET', '/api/cart');
-        $this->requestTo($accountCookies, $this->bocatto, 'POST', '/api/cart/items', ['product_id' => $product->id, 'quantity' => 1, 'revision' => 1])->assertOk();
-        $this->requestTo($visitorCookies, $this->bocatto, 'GET', '/api/cart');
-        $this->requestTo($visitorCookies, $this->bocatto, 'POST', '/api/cart/items', ['product_id' => $product->id, 'quantity' => 2, 'revision' => 1])->assertOk();
-        $this->loginAs($visitorCookies, $customer)->assertOk();
-        $conflict = $this->requestTo($visitorCookies, $this->bocatto, 'GET', '/api/cart')->assertOk()->json('data.conflict');
-        $this->assertSame(1, $conflict['account']['total_quantity']);
-        $this->assertSame(2, $conflict['guest']['total_quantity']);
-        $this->requestTo($visitorCookies, $this->bocatto, 'POST', '/api/cart/items', ['product_id' => $product->id, 'quantity' => 1, 'revision' => 2])->assertConflict();
-        $this->requestTo($visitorCookies, $this->bocatto, 'POST', '/api/cart/resolve', [
-            'choice' => $choice, 'account_revision' => $conflict['account']['revision'], 'guest_revision' => $conflict['guest']['revision'],
-        ])->assertOk()->assertJsonPath('data.conflict', null)->assertJsonPath('data.total_quantity', $expectedQuantity);
+        $cookies = $this->customerCookies();
+        $this->requestTo($cookies, $this->bocatto, 'POST', '/api/cart/resolve', ['choice' => 'guest'])->assertNotFound();
     }
 
     public function test_invalid_quantities_and_injected_prices_are_rejected(): void
     {
         $product = app(TenantContext::class)->run($this->bocatto, fn () => Product::factory()->create());
-        $cookies = [];
-        $this->requestTo($cookies, $this->bocatto, 'GET', '/api/cart');
+        $cookies = $this->customerCookies();
+        $this->requestTo($cookies, $this->bocatto, 'GET', '/api/cart')->assertOk();
         foreach ([0, -1, 100, 1.5] as $quantity) {
             $this->requestTo($cookies, $this->bocatto, 'POST', '/api/cart/items', ['product_id' => $product->id, 'quantity' => $quantity, 'revision' => 1])
                 ->assertUnprocessable()->assertJsonValidationErrors('quantity');
@@ -113,22 +117,19 @@ class ShoppingCartTest extends TenantTestCase
         $cookies = [];
         $this->loginAs($cookies, $this->administrator)->assertOk();
         $this->requestTo($cookies, $this->bocatto, 'GET', '/api/cart')->assertForbidden();
-        $customer = $this->createAccount($this->bocatto);
-        $this->loginAs($cookies, $customer)->assertOk();
-        $this->requestTo($cookies, $this->bocatto, 'GET', '/api/auth/me')->assertOk()->assertJsonPath('data.id', $customer->id);
-        app(TenantContext::class)->run($this->bocatto, function () use ($customer): void {
-            $customer->is_active = false;
-            $customer->save();
+        $this->loginAs($cookies, $this->customer)->assertOk();
+        app(TenantContext::class)->run($this->bocatto, function (): void {
+            $this->customer->is_active = false;
+            $this->customer->save();
         });
-        $this->assertDatabaseHas('users', ['id' => $customer->id, 'is_active' => false]);
         $this->requestTo($cookies, $this->bocatto, 'GET', '/api/cart')->assertUnauthorized();
     }
 
     public function test_unavailable_product_or_category_cannot_be_added(): void
     {
         $product = app(TenantContext::class)->run($this->bocatto, fn () => Product::factory()->create(['is_available' => false]));
-        $cookies = [];
-        $this->requestTo($cookies, $this->bocatto, 'GET', '/api/cart');
+        $cookies = $this->customerCookies();
+        $this->requestTo($cookies, $this->bocatto, 'GET', '/api/cart')->assertOk();
         $this->requestTo($cookies, $this->bocatto, 'POST', '/api/cart/items', ['product_id' => $product->id, 'quantity' => 1, 'revision' => 1])->assertUnprocessable();
         app(TenantContext::class)->run($this->bocatto, function () use ($product): void {
             $product->update(['is_available' => true]);
@@ -137,12 +138,12 @@ class ShoppingCartTest extends TenantTestCase
         $this->requestTo($cookies, $this->bocatto, 'POST', '/api/cart/items', ['product_id' => $product->id, 'quantity' => 1, 'revision' => 1])->assertUnprocessable();
     }
 
-    public function test_csrf_is_enforced_for_guest_cart_writes(): void
+    public function test_csrf_is_enforced_for_authenticated_cart_writes(): void
     {
-        $this->app->detectEnvironment(fn (): string => 'local');
         $product = app(TenantContext::class)->run($this->bocatto, fn () => Product::factory()->create());
-        $cookies = [];
-        $this->requestTo($cookies, $this->bocatto, 'GET', '/api/cart');
+        $cookies = $this->customerCookies();
+        $this->requestTo($cookies, $this->bocatto, 'GET', '/api/cart')->assertOk();
+        $this->app->detectEnvironment(fn (): string => 'local');
         $this->requestTo($cookies, $this->bocatto, 'POST', '/api/cart/items', ['product_id' => $product->id, 'quantity' => 1, 'revision' => 1])->assertStatus(419);
     }
 }

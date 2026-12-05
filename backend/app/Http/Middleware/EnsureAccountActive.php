@@ -15,17 +15,10 @@ class EnsureAccountActive
      *
      * @param  Closure(Request): (Response)  $next
      */
-    public function handle(Request $request, Closure $next, string $mode = 'required'): Response
+    public function handle(Request $request, Closure $next): Response
     {
         $guard = Auth::guard('web');
         $user = $guard->user();
-
-        if ($user === null && $mode === 'optional') {
-            $response = $next($request);
-            $response->headers->set('Cache-Control', 'no-store, private');
-
-            return $response;
-        }
 
         if ($user !== null && $guard->viaRemember() && $user->is_active) {
             $request->session()->put('auth_version', $user->auth_version);
@@ -43,7 +36,10 @@ class EnsureAccountActive
         }
 
         $response = $next($request);
-        $response->headers->set('Cache-Control', 'no-store, private');
+        // Las imágenes se revalidan después de comprobar la sesión y su visibilidad.
+        if (! $request->routeIs('api.catalog.products.image')) {
+            $response->headers->set('Cache-Control', 'no-store, private');
+        }
 
         return $response;
     }
