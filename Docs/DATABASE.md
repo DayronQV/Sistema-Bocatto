@@ -10,10 +10,8 @@ Los siguientes puntos afectan al diseño. Las propuestas indicadas no constituye
 
 | Punto | Efecto en el modelo |
 | --- | --- |
-| **PV-01: documentos y cobertura.** No están definidos tipos de identificación, longitudes definitivas ni ciudades admitidas. | Almacenar documento y teléfono como texto. Las longitudes propuestas se revisan en F05; no crear catálogos territoriales ni enumeraciones documentales todavía. |
 | **PV-02: cancelación.** Falta el estado límite exacto y sus excepciones. | Conservar motivo, responsable y devolución única. No habilitar la operación hasta concretar la política; nunca cancelar un pedido entregado. |
 | **PV-03: tarjetas ficticias.** Faltan ámbito del saldo, fixtures, vencimiento, reintentos y expiración de pedidos pendientes. | La tabla `demo_cards` se propone **por tenant**, para evitar compartir saldo entre negocios. Esa parte del esquema queda condicionada a PV-03; un saldo global exigiría otro diseño. |
-| **Carritos simultáneos.** RF-08 exige conservar la selección del visitante, pero no define cómo unirla con un carrito ya existente del cliente. | Establecer la política antes de F05. No descartar ni sumar productos silenciosamente. También debe definirse cómo liberar una selección vinculada a un pedido pendiente de pago. |
 | **PV-04: operación y retención.** No existen metas definitivas de carga, conservación ni recuperación. | Dimensionar índices y respaldos con datos representativos. No programar borrados automáticos de pedidos, usuarios o pagos sin esta especificación. |
 
 Las migraciones de `tenants` y `users` definen la pertenencia al negocio y el correo único por tenant. La autenticación utiliza sesiones de Laravel y cookies por host. Solo el administrador restablece contraseñas de trabajadores y clientes de su negocio, sin tokens de recuperación públicos ni una tabla comercial adicional.
@@ -107,11 +105,11 @@ Un producto se compra únicamente si está activo y disponible y su categoría e
 | --- | --- | --- |
 | `user_id` | `bigint` | Cliente del mismo tenant; NULL para visitante. |
 | `guest_token_hash` | `char(64)` | Hash de un identificador aleatorio de alta entropía; NULL para cliente. |
-| `revision` | `bigint` | Predeterminado `1`; aumenta al modificar la selección o vaciarla. |
+| `revision` | `bigint` | Predeterminado `1`; aumenta al modificar o vaciar la selección, o al abrir una edición del pedido pendiente. |
 
 Debe existir **exactamente un propietario**: `user_id` o `guest_token_hash`, nunca ambos ni ninguno. Usar `UNIQUE (tenant_id, user_id)` y `UNIQUE (tenant_id, guest_token_hash)`: los NULL permiten múltiples visitantes o clientes diferentes. El token completo del visitante no se guarda en la base ni en logs; poseer solo un ID de carrito no autoriza acceso.
 
-Al iniciar sesión, transferir o fusionar el carrito dentro del mismo tenant en una transacción, según la política pendiente de la sección 1. No trasladar carritos entre negocios.
+El token del visitante viaja en una cookie cifrada HttpOnly, SameSite=Lax, exclusiva del host y con vigencia de 30 días. Al iniciar sesión, si la cuenta tiene un carrito vacío se conserva automáticamente la selección del visitante. Si ambos contienen productos, el cliente elige cuál conservar; la otra selección se vacía solo tras confirmarlo. Resolverlo en una transacción con bloqueo de los carritos y sin trasladar datos entre negocios.
 
 ### 4.6. `cart_items` — Selección del carrito
 
@@ -119,9 +117,11 @@ Al iniciar sesión, transferir o fusionar el carrito dentro del mismo tenant en 
 | --- | --- | --- |
 | `cart_id` | `bigint` | Carrito del mismo tenant. |
 | `product_id` | `bigint` | Producto del mismo tenant. |
-| `quantity` | `integer` | Mayor que cero. |
+| `quantity` | `integer` | Entre 1 y 99. |
 
 `UNIQUE (tenant_id, cart_id, product_id)`. Una línea por producto. No persistir precios ni totales del carrito: consultar el catálogo y recalcular en el servidor. El checkout vuelve a validar precios y disponibilidad.
+
+Se admiten hasta 50 productos distintos por carrito. Las escrituras validan su revisión para evitar sobrescribir cambios de otra pestaña. Los importes se calculan con centavos enteros y se exponen como cadenas decimales; una huella del resumen permite detectar cambios antes de confirmar.
 
 ### 4.7. `orders` — Pedido y datos históricos del checkout
 
@@ -135,16 +135,17 @@ Al iniciar sesión, transferir o fusionar el carrito dentro del mismo tenant en 
 | `payment_status` | `varchar(16)` | `pending`, `paid`, `failed` o `refunded`. Inicial: `pending`. |
 | `fulfillment_status` | `varchar(16)` | `received`, `preparing`, `on_way`, `delivered` o `cancelled`; NULL antes del pago. |
 | `total` | `numeric(12,2)` | Mayor que cero; suma de los detalles, calculada por Laravel. |
-| `billing_name` | `varchar(180)` | Nombre completo o razón social al comprar. |
+| `billing_name` | `varchar(180)` | Nombres y apellidos del cliente al comprar. |
 | `billing_email` | `varchar(254)` | Correo facilitado para ese pedido. |
-| `document_type` | `varchar(30)` | Código documental; valores según PV-01. |
-| `document_number` | `varchar(40)` | Texto para conservar ceros y letras; límites según PV-01. |
-| `delivery_phone` | `varchar(32)` | Texto; formato validado según PV-01. |
-| `delivery_city` | `varchar(120)` | Ciudad según cobertura de PV-01. |
+| `document_number` | `varchar(10)` | Cédula de 10 dígitos, conservando ceros iniciales. Validación de formato sin consulta oficial. |
+| `delivery_phone` | `varchar(10)` | Celular de 10 dígitos que comienza con 09. |
 | `delivery_address` | `varchar(255)` | Dirección de entrega. |
 | `delivery_reference` | `varchar(255)` | Referencia del domicilio. |
+| `superseded_at` | `timestamptz` NULL | Fecha en que otro pedido confirmado reemplaza este pendiente. No modifica sus datos históricos. |
 
 Unicidades: `(tenant_id, customer_id, checkout_key)` y `(tenant_id, cart_id, cart_revision)`. La primera permite repetir una solicitud; la segunda impide duplicar la compra de la misma selección usando otra clave. El `id` sirve como número de pedido, sin contador adicional por negocio.
+
+Un índice único parcial sobre `(tenant_id, cart_id)` limita a un pendiente vigente por carrito: estados `pending/failed` y `superseded_at IS NULL`. No se almacena ciudad ni tipo de documento porque se utiliza únicamente cédula. El cliente consulta solo sus pedidos; administradores y trabajadores no utilizan el checkout de clientes.
 
 Los datos de cliente, entrega e importes constituyen una **instantánea inmutable** de la compra. No se actualizan al editar cuentas o productos. No almacenar subtotal y envío redundantes: el subtotal coincide con `total` y el envío es siempre USD 0,00. No se emite factura.
 
@@ -156,7 +157,7 @@ Los datos de cliente, entrega e importes constituyen una **instantánea inmutabl
 | `product_id` | `bigint` | Referencia al producto del mismo tenant. |
 | `product_name` | `varchar(150)` | Copia del nombre al confirmar la compra. |
 | `unit_price` | `numeric(12,2)` | Precio aplicado, mayor que cero. |
-| `quantity` | `integer` | Mayor que cero. |
+| `quantity` | `integer` | Entre 1 y 99, como la selección confirmada. |
 
 `UNIQUE (tenant_id, order_id, product_id)`. El importe de línea se calcula como `unit_price * quantity`; no necesita otra columna. Un pedido debe tener al menos una línea. Los detalles quedan inmutables después del checkout, incluido cuando cambia el catálogo.
 
@@ -283,7 +284,7 @@ Las FK no crean índices automáticamente en las columnas hijas. Revisar cobertu
 3. Para una compra nueva, consultar productos y categorías vigentes, comprobar disponibilidad y calcular el total. Si difiere de lo mostrado al cliente, solicitar nueva confirmación antes de crear el pedido. Coordinar estos registros durante la transacción para evitar validar una versión y guardar otra.
 4. Insertar pedido y detalles históricos en la misma transacción. El carrito no se vacía todavía.
 
-**Control de selección pendiente:** como propuesta técnica, una selección con pedido pendiente/fallido se reintenta sobre ese pedido y no se edita ni vuelve a confirmar con otros datos. Su liberación o expiración depende de PV-03. Antes de F05 debe confirmarse esa interacción; la revisión del carrito permite identificar exactamente qué selección se compró.
+**Control de selección pendiente:** el cliente puede modificar productos o abrir la edición de los datos de entrega. Abrir una edición incrementa la revisión del carrito. Al confirmar una nueva revisión se marca el pendiente anterior con `superseded_at` y se crea su reemplazo en la misma transacción. Si falla la confirmación, el anterior sigue vigente. Una repetición de la confirmación devuelve el mismo pedido, sin reescribir sus detalles. El simulador de pagos deberá rechazar pedidos reemplazados y operar solo sobre el pendiente vigente. Las políticas de expiración de PV-03 se concretan antes del simulador.
 
 ### Procesar el pago ficticio
 

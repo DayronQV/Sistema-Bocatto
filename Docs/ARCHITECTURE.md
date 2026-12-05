@@ -327,12 +327,34 @@ de compra → atención y seguimiento del pedido.
 
 Cada carrito y pedido pertenecerá a un único negocio.
 La selección del visitante se conservará al autenticarse
-en ese negocio. Antes de confirmar, el servidor comprobará
+en ese negocio. Si la cuenta ya tiene productos, el cliente
+elegirá cuál de los dos carritos conservar, sin mezcla automática.
+Antes de confirmar, el servidor comprobará
 precios y disponibilidad y solicitará una nueva confirmación
 si han cambiado. El checkout recogerá datos de facturación
-y entrega, además del formulario de tarjeta ficticia.
+y entrega: nombres, correo, cédula de 10 dígitos, celular de
+10 dígitos que comience con 09, dirección y referencia, sin ciudad.
+La validación será de formato, sin consultar registros oficiales.
+El formulario de tarjeta ficticia se integra en F06.
 La entrega será exclusivamente a domicilio y gratuita;
 no se emitirán facturas electrónicas ni fiscales.
+
+`ShoppingCart` identifica al visitante mediante una cookie cifrada,
+HttpOnly y por host, de 30 días; almacena solo su hash. Para clientes
+usa la cuenta autenticada y bloquea usuario y carrito durante las
+operaciones. `CartSummary` calcula los importes con centavos enteros
+y genera una huella del resumen. React envía esa huella y la revisión
+del carrito; las solicitudes desactualizadas reciben un conflicto 409.
+`Checkout` bloquea productos y categorías, verifica el resumen y guarda
+pedido y detalles en una transacción. La clave de confirmación UUID
+y las restricciones únicas impiden duplicar una misma confirmación.
+
+`/api/cart` permite operar únicamente sobre la selección propia del
+visitante o cliente. `/api/orders` requiere una cuenta de cliente activa;
+`OrderPolicy` y el filtro de propietario limitan la consulta a sus pedidos.
+Los cuatro modelos de compras usan `BelongsToTenant` y relaciones con
+claves foráneas compuestas. React presenta `/carrito`, `/checkout`,
+`/pedidos` y `/pedidos/{id}`; los roles administrativos no compran.
 
 El pedido se registrará inicialmente pendiente de pago,
 con productos, cantidades, precios y datos históricos que
@@ -343,6 +365,13 @@ entonces se vaciará el carrito y se mostrará la confirmación
 con el número, resumen, total y acceso al seguimiento.
 Un rechazo permitirá reintentar el pago del mismo pedido
 según la política acordada, sin habilitar su atención.
+
+Un cliente podrá volver al carrito para modificar su pendiente.
+Al confirmar, el pedido anterior conservará su instantánea con
+`superseded_at`, y el nuevo será el único pendiente vigente del carrito.
+También podrá corregir los datos de entrega mediante una nueva revisión.
+El pago rechazará pedidos reemplazados. Registrar un pendiente todavía
+no vacía el carrito ni representa una compra pagada.
 
 Las operaciones críticas utilizarán transacciones,
 restricciones de integridad y control de concurrencia
@@ -429,7 +458,7 @@ verificar las restricciones y el aislamiento de datos.
 - El frontend React se comunica con Laravel exclusivamente mediante la API REST.
 - No se incorporarán patrones arquitectónicos complejos
   sin una necesidad justificada.
-- Los detalles de negocio de PV-01 a PV-04 se especifican
+- Los detalles de negocio de PV-02 a PV-04 se especifican
   antes de implementar los procesos correspondientes.
 
 ## 13. Documentación relacionada

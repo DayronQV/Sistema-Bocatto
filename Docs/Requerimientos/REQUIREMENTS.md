@@ -122,6 +122,8 @@ El sistema deberá permitir agregar varios productos mientras se explora el cat�
 
 Antes de confirmar el pedido, el servidor volverá a verificar precios y disponibilidad; informará cualquier cambio y requerirá una nueva confirmación. El envío será gratuito.
 
+Si el visitante inicia sesión y su cuenta ya tiene otro carrito con productos, deberá elegir cuál conservar. No se suman cantidades ni se descarta una selección sin confirmación. Puede modificar un pedido pendiente: al confirmar los cambios se registra su reemplazo y el anterior conserva sus datos históricos.
+
 **Criterio de aceptación:** el cliente agrega varios productos, revisa el carrito, modifica cantidades, inicia sesión si es necesario y conserva la selección del negocio; el total se recalcula y no se aceptan productos ajenos, agotados o cantidades inválidas.
 
 #### RF-09. Checkout: datos de facturación y entrega
@@ -130,8 +132,8 @@ Al continuar al pago desde el carrito, el sistema deberá mostrar una pantalla d
 
 | Sección | Campos |
 | --- | --- |
-| Datos de facturación | Nombres y apellidos o razón social, correo electrónico, tipo y número de documento. |
-| Datos de entrega | Número de celular, ciudad, dirección y referencia del domicilio. |
+| Datos del cliente | Nombres y apellidos, correo electrónico y cédula de 10 dígitos. |
+| Datos de entrega | Celular de 10 dígitos que comienza con 09, dirección y referencia del domicilio. No se solicita ciudad. |
 | Pago simulado | Nombre del titular ficticio, número de tarjeta de prueba, fecha de vencimiento y código de seguridad ficticio (CVV). |
 | Resumen | Productos, cantidades, subtotal, envío de USD 0,00 y total definitivo. |
 
@@ -142,6 +144,8 @@ Los datos de facturación y entrega se validarán y asociarán al pedido antes d
 #### RF-10. Registro y confirmación del pedido
 
 El sistema deberá permitir al cliente autenticado confirmar la compra desde el checkout. El pedido deberá registrar un identificador único, negocio, cliente, fecha, productos, cantidades, precios aplicados, total y datos de facturación y entrega. Inicialmente quedará pendiente de pago. Los datos históricos no cambiarán si el catálogo se modifica posteriormente.
+
+La cédula se valida por formato de 10 dígitos, sin consultas a registros oficiales. El cliente podrá consultar sus pedidos y abrir la edición del pendiente. Una confirmación corregida conserva el pedido anterior como reemplazado; no sobrescribe sus productos, importes ni datos personales. Solo el pedido pendiente vigente podrá procesarse en el simulador.
 
 **Criterio de aceptación:** confirmar una compra válida genera un único pedido con su información completa y total calculado en el servidor. Repetir la misma solicitud no genera otro pedido.
 
@@ -219,7 +223,6 @@ Los siguientes detalles se especifican antes de implementar los procesos corresp
 
 | Código | Tema | Pendiente | Relación |
 | --- | --- | --- | --- |
-| PV-01 | Checkout | Precisar tipos de documento admitidos, reglas de validación de los campos, y ciudades o cobertura de entrega. El envío gratuito, la dirección y el registro de datos ya están definidos. | RF-09, RF-10 |
 | PV-02 | Cancelaciones | Precisar hasta qué estado se admite la cancelación, motivos y manejo de excepciones de devolución. La responsabilidad del administrador y la devolución simulada ya están definidas. | RF-12, RF-13 |
 | PV-03 | Simulador | Definir tarjetas ficticias, saldos, ámbito de los saldos, vigencia y política de reintentos/expiración de pedidos pendientes. No se requiere elegir una pasarela externa para esta versión. | RF-11, RF-12 |
 | PV-04 | Operación | Validar carga esperada, infraestructura, retención de datos, respaldos y objetivos de recuperación. | RNF-03, RNF-06, RNF-07, RNF-08 |

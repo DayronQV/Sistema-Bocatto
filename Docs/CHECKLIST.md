@@ -47,9 +47,23 @@
 - [x] Selección de PNG, vista previa, guardado, reemplazo y retirada de imagen comprobados desde el navegador, reabriendo el producto después de guardar.
 - [x] Menú lateral cerrado excluido de la navegación accesible y formulario de categorías adaptado al ancho móvil.
 
-## F05–F08 — Funcionalidades y validación
+## F05 — Carrito, checkout y registro del pedido
 
-- [ ] F05: carrito, checkout y registro del pedido.
+- [x] Carrito de visitante y cliente por tenant, con cantidades, eliminación, totales y pantalla independiente.
+- [x] Selección conservada al autenticar; diálogo para elegir cuando la cuenta y el visitante tienen productos.
+- [x] Checkout exclusivo del cliente activo: nombres, correo, cédula, celular, dirección y referencia, sin ciudad.
+- [x] Totales en centavos, validación de disponibilidad, revisión y huella del carrito antes de confirmar.
+- [x] Pedidos y detalles históricos, transacciones y confirmaciones idempotentes; sin cobros ni preparación.
+- [x] Historial propio y edición del pendiente con reemplazo y conservación del anterior.
+- [x] Migraciones aplicadas en PostgreSQL local y formato PHP comprobado.
+- [x] Suite PostgreSQL completa: 164 pruebas y 723 comprobaciones; compilación React correcta.
+- [x] Recorrido en navegador: visitante, registro, conservación, checkout, pedido, modificación e historial.
+- [x] Elección de carritos comprobada en navegador; cierre de sesión sin exposición de la selección privada.
+- [x] Diseño revisado en escritorio, móvil de 320/390 píxeles y tableta de 768 píxeles, sin desbordamiento horizontal.
+- [x] Datos ficticios de la prueba manual retirados sin modificar cuentas iniciales ni catálogo.
+
+## F06–F08 — Funcionalidades y validación
+
 - [ ] F06: pagos simulados y confirmación.
 - [ ] F07: atención, seguimiento y cancelación elegible.
 - [ ] F08: validación integral y entrega.

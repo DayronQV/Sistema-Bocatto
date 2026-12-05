@@ -18,9 +18,10 @@ Definir el alcance y los criterios de diseño de una plataforma multitenant de p
 | Autenticación | Sesiones Laravel, cookie HttpOnly por host y SameSite=Lax; escrituras protegidas por CSRF. React y la API comparten origen. Mantener sesión utiliza una cookie recordatoria de 30 días. | RF-04, RNF-01 |
 | Contraseñas | Cambio propio con contraseña actual. Solo el administrador restablece contraseñas de trabajadores y clientes de su negocio, confirmando su propia contraseña y verificando la identidad externamente. Sin recuperación pública ni correos. Las sesiones anteriores quedan invalidadas. | RF-04, RF-16 |
 | Catálogo | Categorías y productos con nombre, descripción, precio, imagen y disponibilidad manual. Las variedades se representan como productos independientes. | RF-05, RF-06, RF-07 |
-| Carrito | Varios productos, edición de cantidades, eliminación y consulta del total. Cada carrito pertenece a un único negocio y se conserva al autenticarse en él. | RF-08, RF-10 |
-| Entrega | Exclusivamente a domicilio y gratuita. Se solicitan celular, ciudad, dirección y referencia. El personal coordina la entrega fuera del sistema. | RF-09, RF-13 |
-| Checkout | Pantalla separada del carrito con datos de facturación y entrega, resumen del pedido y formulario de tarjeta ficticia. Los datos se guardan en el pedido sin emitir facturas. | RF-09, RF-10 |
+| Carrito | Varios productos, edición de cantidades, eliminación y total calculado en el servidor. Cada carrito pertenece a un negocio. Al autenticarse, el cliente elige entre la selección de visitante y la guardada si ambas contienen productos. | RF-08, RF-10 |
+| Entrega | Exclusivamente a domicilio y gratuita. Se solicitan celular, dirección y referencia, sin campo de ciudad. El personal coordina la entrega fuera del sistema. | RF-09, RF-13 |
+| Checkout | Pantalla separada con nombres, correo, cédula de 10 dígitos, celular de 10 dígitos que comienza con 09, dirección, referencia y resumen. La cédula se valida por formato, sin consultas oficiales. No se emiten facturas. El formulario de tarjeta ficticia corresponde al simulador de F06. | RF-09, RF-10 |
+| Pedido pendiente | El cliente puede abrir su edición. Al confirmar cambios, el pedido anterior queda reemplazado sin alterar sus datos originales y se registra el nuevo pendiente. Solo el pendiente vigente admite pago. | RF-08, RF-10 |
 | Pago | Simulador interno con tarjetas ficticias predefinidas y saldo de prueba. Valida titular, número, vencimiento, CVV ficticio e importe calculado en el servidor. No admite tarjetas reales ni utiliza una pasarela externa. | RF-11, RF-12, RNF-03 |
 | Confirmación | Una aprobación habilita el pedido como Recibido y muestra el número, resumen y total de la compra en pantalla. El saldo ficticio se descuenta una sola vez. | RF-12 |
 | Atención | Recibido → En preparación → En camino → Entregado. El administrador y trabajador actualizan el estado de pedidos pagados; el cliente consulta los propios. | RF-13, RF-14 |
@@ -69,7 +70,6 @@ Los productos se marcan manualmente como disponibles o no disponibles. La confir
 
 | Código | Área | Detalle | Referencia |
 | --- | --- | --- | --- |
-| PV-01 | Checkout y entrega | Tipos de documento, validaciones y cobertura de entrega. El envío es gratuito. | RF-09, RF-10 |
 | PV-02 | Cancelaciones | Estado límite, motivos y tratamiento de excepciones de devolución. | RF-12, RF-13 |
 | PV-03 | Simulador | Tarjetas ficticias, saldos, ámbito, vigencia, reintentos y expiración de pedidos pendientes. | RF-11, RF-12 |
 | PV-04 | Operación | Infraestructura, carga, retención, respaldos y objetivos de recuperación y rendimiento. | RNF-03, RNF-06, RNF-07, RNF-08 |

@@ -96,14 +96,15 @@ Las pruebas y la seguridad se incorporarán en cada fase, no únicamente en F08.
 
 **Objetivo:** completar la selección de productos y registrar una compra pendiente de pago con sus datos históricos.
 
-**Previo:** resolver PV-01 (tipos de documento, validaciones y cobertura de entrega).
+**Datos del checkout:** nombres, correo, cédula de 10 dígitos, celular de 10 dígitos que comienza con 09, dirección y referencia. No se solicita ciudad ni se consultan registros oficiales.
 
 **Actividades:**
 - Implementar carrito por negocio, con selección de varios productos, edición de cantidades, eliminación, subtotal y total. Permitir seguir comprando y acceder a una pantalla de carrito independiente.
-- Conservar el carrito del visitante al registrarse o iniciar sesión en el mismo negocio; impedir su mezcla o transferencia a otro tenant. Exigir autenticación antes del checkout.
-- Crear la pantalla de checkout con datos de facturación (nombres o razón social, correo, tipo y número de documento) y entrega (celular, ciudad, dirección y referencia), además del resumen del pedido. El envío cuesta USD 0,00; no emitir facturas. El formulario de tarjeta de prueba se completa e integra en F06.
+- Conservar el carrito del visitante al registrarse o iniciar sesión en el mismo negocio. Si ya existe una selección en la cuenta, pedir que elija cuál conservar; impedir su mezcla o transferencia a otro tenant. Exigir una cuenta de cliente activa antes del checkout.
+- Crear la pantalla de checkout con los datos del cliente y entrega definidos para esta fase, además del resumen del pedido. El envío cuesta USD 0,00; no emitir facturas. El formulario de tarjeta de prueba se completa e integra en F06.
 - Crear las migraciones y modelos de pedidos, detalles y datos asociados conforme a `DATABASE.md`. Validar precios, cantidades, disponibilidad y pertenencia al negocio en el servidor; si cambian precios o disponibilidad, solicitar una nueva confirmación.
 - Registrar el pedido pendiente de pago, con precios y datos históricos. Aplicar transacciones y mecanismos de idempotencia para no duplicar pedidos; no habilitar atención ni declarar pagos aprobados en esta fase.
+- Permitir consultar los pedidos propios y modificar el pendiente. Una nueva confirmación reemplaza el anterior conservando su historial, sin duplicar un pedido por solicitudes repetidas.
 
 **Criterio de cierre:** un visitante agrega varios productos, inicia sesión, conserva su carrito y completa los datos obligatorios. El servidor calcula el total correcto y crea un solo pedido pendiente; no acepta datos inválidos, productos ajenos o precios manipulados. Los cambios posteriores en el catálogo no modifican el pedido registrado.
 
@@ -185,7 +186,6 @@ No se considerará completa una fase si sus pruebas de aislamiento o seguridad a
 | --- | --- | --- |
 | PT-01 | F01 / antes de F02 | Versiones compatibles, subdominios locales, cookies y puertos. |
 | PT-02 | F03 | Sesiones Laravel con cookies por host, CSRF y mismo origen; restablecimiento exclusivo por el administrador, sin recuperación pública ni notificaciones. |
-| PV-01 | F05 | Validaciones y tipos de documento, ciudades y cobertura de entrega. |
 | PV-03 | F06 | Tarjetas ficticias, saldos, ámbito, vigencia, reintentos y expiración. |
 | PV-02 | Antes de implementar devolución en F06/F07 | Política de cancelación y excepciones de devolución. |
 | PV-04 | F01 para planificación; antes de F08 para aceptación | Infraestructura, carga, retención, respaldo y recuperación; concretar antes los requisitos que afecten la recopilación de datos. |

@@ -15,6 +15,8 @@ identifica su subdominio mediante middleware. Los negocios y sus administradores
 iniciales se definen en seeders y se cargan sin preguntas. Las consultas de usuarios
 se restringen al negocio actual. La autenticación, los roles y la administración
 de trabajadores están implementados mediante la API y formularios React.
+El catálogo permite preparar un carrito y registrar pedidos pendientes de pago,
+con datos de entrega e historial propio del cliente.
 
 ## Ejecutar el proyecto ya preparado
 
@@ -48,7 +50,8 @@ se ejecutan desde la raíz, no dentro de esas carpetas.
    ```
 
 La clave se genera una sola vez para una instalación nueva. Las migraciones
-preparan las tablas base de Laravel, los negocios, las cuentas, las categorías y los productos.
+preparan las tablas base de Laravel, los negocios, las cuentas, el catálogo,
+los carritos y los pedidos con sus detalles.
 En una instalación existente se
 conservan `backend/.env`, la clave de aplicación y el volumen PostgreSQL.
 
@@ -93,6 +96,10 @@ organización con HTTPS y cookies Secure. CORS no permite otros orígenes.
 - `backend/app/Http/Controllers/WorkerController.php`: administración de trabajadores.
 - `backend/app/Http/Controllers/AdminPasswordController.php`: restablecimiento administrativo.
 - `backend/app/Policies/UserPolicy.php`: permisos sobre cuentas del negocio.
+- `backend/app/Services/ShoppingCart.php`: propietario, selección y elección entre carritos.
+- `backend/app/Services/CartSummary.php`: disponibilidad e importes calculados en centavos.
+- `backend/app/Services/Checkout.php`: registro transaccional del pedido sin duplicados.
+- `backend/app/Http/Controllers/OrderController.php`: pedidos propios del cliente.
 - `frontend/index.html`: documento de entrada de React.
 - `frontend/src/app.jsx`: arranque de React.
 - `frontend/src/PlatformApp.jsx`: negocio, sesión y navegación según el rol.
@@ -100,6 +107,9 @@ organización con HTTPS y cookies Secure. CORS no permite otros orígenes.
 - `frontend/src/services/api.js`: acceso HTTP a la API.
 - `frontend/src/styles/app.css`: Tailwind y estilos generales.
 - `frontend/src/styles/catalog.css`: catálogo y administración del menú.
+- `frontend/src/services/useShoppingCart.js`: comunicación del carrito con la API.
+- `frontend/src/pages/CartPage.jsx`, `CheckoutPage.jsx` y `OrdersPage.jsx`: compra e historial.
+- `frontend/src/styles/shopping.css`: carrito, checkout e historial adaptables.
 - `frontend/vite.config.js`: servidor React, compilación y proxy de desarrollo.
 
 El modelo `User`, las migraciones, factories y seeders base de Laravel se
@@ -173,12 +183,13 @@ con slug `bocatto`. Un subdominio desconocido, reservado o el dominio central
 recibe un error 404 en esta ruta. El contexto del negocio se limpia al terminar
 la solicitud, incluso ante una excepción. `/api/status` sigue disponible sin un negocio.
 
-Los modelos comerciales usan `BelongsToTenant`; se aplica a `User`, `Category` y `Product`.
+Los modelos comerciales usan `BelongsToTenant`; se aplica a `User`, `Category`,
+`Product`, `Cart`, `CartItem`, `Order` y `OrderItem`.
 Sus consultas Eloquent incluyen `tenant_id` automáticamente, también para conteos,
 búsquedas por ID y resolución de parámetros de rutas. Sin contexto se rechaza la
 operación. Las altas reciben el negocio del contexto y las actualizaciones no
-pueden trasladar registros a otro negocio. Los modelos de pedidos incorporarán
-el mismo control cuando se implementen en su fase.
+pueden trasladar registros a otro negocio. Las relaciones de compras también
+utilizan claves foráneas compuestas para impedir asociaciones entre tenants.
 
 Los seeders y procesos internos usan `TenantContext::run($tenant, $callback)` para
 trabajar explícitamente con un negocio y restaurar el contexto anterior al terminar.
@@ -200,8 +211,8 @@ retirar categorías o productos sin borrar sus registros. Los trabajadores y
 clientes no pueden administrar el menú. Cada producto debe usar una categoría
 de su negocio; una clave foránea compuesta también lo garantiza en PostgreSQL.
 
-La disponibilidad es manual, sin inventario. El carrito y las compras corresponden
-a F05. Los controles de promociones, reportes y notificaciones no forman parte del catálogo.
+La disponibilidad es manual, sin inventario. Los controles de promociones,
+reportes y notificaciones no forman parte del catálogo.
 
 Las imágenes opcionales admiten PNG, JPG o WEBP, hasta 5 MB y 4096 × 4096 píxeles.
 El servidor valida el contenido, genera el nombre y guarda los archivos en
@@ -251,6 +262,53 @@ El SQL directo (`DB::table`, `getQuery()` o conexiones de base de datos) queda f
 de las garantías de Eloquent y no debe usarse para operaciones comerciales.
 La autenticación, los roles y las policies validan también la propiedad de los
 recursos. Las pruebas verifican CSRF, cookies, sesiones simultáneas y accesos cruzados.
+
+## Carrito, checkout y pedidos
+
+El visitante puede agregar productos desde el catálogo, abrir el panel lateral y
+revisar `/carrito`. Permite cambiar cantidades, quitar productos y seguir comprando.
+El límite es de 50 productos diferentes y 99 unidades por producto. Los importes
+se calculan en el servidor con centavos enteros, utilizando el precio vigente.
+Los productos no disponibles deben retirarse antes de confirmar.
+
+El carrito anónimo utiliza una cookie cifrada `food_cart`, HttpOnly, SameSite=Lax,
+exclusiva del host y con duración de 30 días; PostgreSQL conserva solo su hash.
+Cada cuenta de cliente tiene su propio carrito por negocio. Al iniciar sesión o
+registrarse se conserva la selección del visitante. Si ambas selecciones contienen
+productos, un diálogo pide elegir cuál conservar; no las mezcla automáticamente.
+Cerrar sesión no expone el carrito privado al siguiente visitante.
+
+`/checkout` requiere una cuenta de cliente activa. Solicita nombres, correo,
+cédula de 10 dígitos, celular de 10 dígitos que empieza por 09, dirección y referencia.
+No solicita ciudad ni consulta registros oficiales. La entrega cuesta USD 0,00.
+Registrar el pedido lo deja **pendiente de pago**, conserva el carrito y todavía
+no habilita su preparación. El pago simulado corresponde a F06.
+
+La API recibe la revisión y huella del carrito, vuelve a comprobar disponibilidad
+y precios, y solicita confirmar de nuevo si el resumen cambió. Cada confirmación
+utiliza una clave UUID; repetirla con los mismos datos devuelve el pedido original.
+Una transacción y restricciones únicas protegen frente a confirmaciones simultáneas.
+
+`/pedidos` muestra solo el historial de la cuenta actual y `/pedidos/{id}` su detalle.
+El pedido guarda nombres, precios y datos de entrega originales. «Modificar pedido»
+permite volver al carrito; confirmar la edición crea otro pedido pendiente y marca
+el anterior como reemplazado, conservando su información. El pedido reemplazado
+no podrá pagarse cuando se integre el simulador.
+
+| Método y ruta bajo `/api` | Acceso |
+| --- | --- |
+| `GET /cart` | Visitante o cliente activo del negocio |
+| `POST /cart/items`, `PATCH/DELETE /cart/items/{product}` | Carrito propio, con CSRF y revisión |
+| `POST /cart/resolve` | Cliente: elige carrito de cuenta o visitante |
+| `POST /cart/reopen` | Cliente: abre edición del pendiente actual |
+| `GET /orders`, `GET /orders/{order}` | Cliente: solo sus pedidos |
+| `POST /orders` | Cliente: registra pendiente, con CSRF y límite de intentos |
+
+Las cuatro migraciones de compras se aplican con el mismo `php artisan migrate`.
+No se crean pedidos ni clientes de ejemplo mediante seeders. La suite PostgreSQL
+incluye 164 pruebas y 723 comprobaciones para el conjunto implementado; también se
+verificaron en navegador el flujo de compra, la elección de carrito y las vistas
+de escritorio, móvil y tableta. La compilación React está comprobada.
 
 ## Datos iniciales de negocios y administradores
 
