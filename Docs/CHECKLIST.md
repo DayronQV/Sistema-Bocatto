@@ -33,12 +33,12 @@
 - [x] Login React basado en la referencia de BOCATTO, con recurso gráfico exclusivo y diseño adaptable.
 - [x] Pruebas PostgreSQL de autenticación, permisos, sesiones e intentos cruzados; compilación y flujos principales revisados en navegador.
 
-## F04 — Administración y catálogo público
+## F04 — Administración y catálogo con sesión
 
 - [x] Categorías y productos con aislamiento por tenant, relaciones y restricciones PostgreSQL.
 - [x] Administración de categorías, productos, disponibilidad manual y desactivación sin borrado.
 - [x] Imágenes PNG/JPG/WEBP validadas, carpetas por negocio y lectura mediante API autorizada.
-- [x] Catálogo público React con búsqueda, categorías, filtros de precio, orden y detalle.
+- [x] Catálogo con sesión React con búsqueda, categorías, filtros de precio, orden y detalle.
 - [x] Menús ficticios separados: ocho productos de BOCATTO y cuatro del segundo negocio.
 - [x] Suite PostgreSQL completa: 144 pruebas y 548 comprobaciones; compilación React correcta.
 - [x] Revisión de escritorio en navegador: catálogo, filtro de categorías, detalle, login y formulario de producto.
@@ -49,15 +49,15 @@
 
 ## F05 — Carrito, checkout y registro del pedido
 
-- [x] Carrito de visitante y cliente por tenant, con cantidades, eliminación, totales y pantalla independiente.
-- [x] Selección conservada al autenticar; diálogo para elegir cuando la cuenta y el visitante tienen productos.
+- [x] Carrito exclusivo por cuenta de cliente y tenant, con cantidades, eliminación, totales y pantalla independiente.
+- [x] Selección persistente entre sesiones, sin carrito anónimo ni diálogo de elección.
 - [x] Checkout exclusivo del cliente activo: nombres, correo, cédula, celular, dirección y referencia, sin ciudad.
 - [x] Totales en centavos, validación de disponibilidad, revisión y huella del carrito antes de confirmar.
 - [x] Pedidos y detalles históricos, transacciones y confirmaciones idempotentes; sin cobros ni preparación.
 - [x] Historial propio y edición del pendiente con reemplazo y conservación del anterior.
 - [x] Migraciones aplicadas en PostgreSQL local y formato PHP comprobado.
 - [x] Suite PostgreSQL completa: 164 pruebas y 723 comprobaciones; compilación React correcta.
-- [x] Recorrido en navegador: visitante, registro, conservación, checkout, pedido, modificación e historial.
+- [x] Flujo de cliente: registro o login obligatorio, catálogo, carrito persistente, checkout, pedido, modificación e historial.
 - [x] Elección de carritos comprobada en navegador; cierre de sesión sin exposición de la selección privada.
 - [x] Diseño revisado en escritorio, móvil de 320/390 píxeles y tableta de 768 píxeles, sin desbordamiento horizontal.
 - [x] Datos ficticios de la prueba manual retirados sin modificar cuentas iniciales ni catálogo.

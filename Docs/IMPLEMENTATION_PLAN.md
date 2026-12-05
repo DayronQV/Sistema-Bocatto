@@ -8,7 +8,7 @@ Desarrollar la plataforma del proyecto Sistema-Bocatto de manera incremental, si
 
 Se utilizará Laravel y PHP en `backend/`, React con JSX en `frontend/`, PostgreSQL, Eloquent, Tailwind CSS, Node.js, NPM, Vite, Composer, Docker Compose y Git/GitHub. React consumirá una API REST de Laravel mediante HTTP y JSON. El backend será una única aplicación, con subdominios por negocio y base de datos compartida con `tenant_id`; no se divide en microservicios. La autenticación utiliza sesiones por host y se implementa en F03, después de establecer el contexto multitenant.
 
-El flujo objetivo es: catálogo público → carrito → autenticación del cliente → checkout → pago simulado → confirmación de compra → atención y seguimiento del pedido.
+El flujo objetivo es: registro o inicio de sesión → catálogo → carrito → checkout → pago simulado → confirmación de compra → atención y seguimiento del pedido.
 
 No se implementarán promociones, descuentos, reportes, caja, POS, ventas presenciales, facturación electrónica, costos de envío, retiro en local, pasarelas externas, cobros reales, inventario cuantitativo ni gestión de repartidores o GPS.
 
@@ -21,7 +21,7 @@ El alcance excluye notificaciones automáticas, generación de facturas PDF, can
 | F01 | Preparación, arquitectura y entorno | Ninguna | RNF-09, RNF-11; habilitante para todos los RF |
 | F02 | Base multitenant y carga inicial de negocios | F01 | RF-01, RF-02 |
 | F03 | Autenticación, roles y usuarios del personal | F02 | RF-03, RF-04, RF-16, RF-17 |
-| F04 | Administración y catálogo público | F03 | RF-05, RF-06, RF-07 |
+| F04 | Administración y catálogo con sesión | F03 | RF-05, RF-06, RF-07 |
 | F05 | Carrito, checkout y registro del pedido | F04 | RF-08, RF-09, RF-10 |
 | F06 | Pagos simulados y confirmación | F05 | RF-11, RF-12 |
 | F07 | Atención y seguimiento de pedidos | F06 | RF-13, RF-14 |
@@ -78,18 +78,18 @@ Las pruebas y la seguridad se incorporarán en cada fase, no únicamente en F08.
 
 **RNF prioritarios:** RNF-01, RNF-02, RNF-03, RNF-09, RNF-11, RNF-12.
 
-### F04 — Administración y catálogo público
+### F04 — Administración y catálogo con sesión
 
-**Objetivo:** ofrecer un catálogo de comida rápida administrado por cada negocio y visible sin registro.
+**Objetivo:** ofrecer un catálogo de comida rápida administrado por cada negocio y accesible con una cuenta activa.
 
 **Actividades:**
 - Crear las migraciones y relaciones Eloquent de categorías y productos con pertenencia al tenant, precios positivos y restricciones de integridad.
 - Implementar la administración de categorías y productos: nombre, descripción, precio, categoría, imagen y disponibilidad manual. Retirar productos o categorías de uso sin afectar los datos históricos.
 - Validar archivos de imagen, formatos, tamaños y acceso a recursos; impedir asociaciones entre categorías y productos de distintos tenants.
-- Construir las interfaces administrativas y el catálogo público con React, Tailwind y solicitudes a la API. Organizar productos por categorías y mostrar sus datos vigentes; impedir selección de productos no disponibles.
+- Construir las interfaces administrativas y el catálogo con sesión con React, Tailwind y solicitudes a la API. Organizar productos por categorías y mostrar sus datos vigentes; impedir selección de productos no disponibles.
 - Preparar datos ficticios de comida rápida para BOCATTO y el segundo local, manteniendo separados sus catálogos.
 
-**Criterio de cierre:** el administrador gestiona exclusivamente su catálogo; un visitante puede navegar sin cuenta y no puede seleccionar productos agotados o ajenos. El despachador no puede modificar productos. Las imágenes inválidas y los precios no válidos se rechazan.
+**Criterio de cierre:** el administrador gestiona exclusivamente su catálogo; solo una cuenta activa puede consultar el catálogo, sin seleccionar productos agotados o ajenos. El despachador no puede modificar productos. Las imágenes inválidas y los precios no válidos se rechazan.
 
 **RNF prioritarios:** RNF-02, RNF-04, RNF-05, RNF-06, RNF-08, RNF-11.
 
@@ -101,13 +101,13 @@ Las pruebas y la seguridad se incorporarán en cada fase, no únicamente en F08.
 
 **Actividades:**
 - Implementar carrito por negocio, con selección de varios productos, edición de cantidades, eliminación, subtotal y total. Permitir seguir comprando y acceder a una pantalla de carrito independiente.
-- Conservar el carrito del visitante al registrarse o iniciar sesión en el mismo negocio. Si ya existe una selección en la cuenta, pedir que elija cuál conservar; impedir su mezcla o transferencia a otro tenant. Exigir una cuenta de cliente activa antes del checkout.
+- Exigir sesión para catálogo y carrito. Conservar un único carrito por cuenta y negocio al cerrar y volver a iniciar sesión. No crear selecciones anónimas ni ofrecer elección o mezcla de carritos. Impedir el acceso a carritos ajenos.
 - Crear la pantalla de checkout con los datos del cliente y entrega definidos para esta fase, además del resumen del pedido. El envío cuesta USD 0,00; no emitir facturas. El formulario de tarjeta de prueba se completa e integra en F06.
 - Crear las migraciones y modelos de pedidos, detalles y datos asociados conforme a `DATABASE.md`. Validar precios, cantidades, disponibilidad y pertenencia al negocio en el servidor; si cambian precios o disponibilidad, solicitar una nueva confirmación.
 - Registrar el pedido pendiente de pago, con precios y datos históricos. Aplicar transacciones y mecanismos de idempotencia para no duplicar pedidos; no habilitar atención ni declarar pagos aprobados en esta fase.
 - Permitir consultar los pedidos propios y modificar el pendiente. Una nueva confirmación reemplaza el anterior conservando su historial, sin duplicar un pedido por solicitudes repetidas.
 
-**Criterio de cierre:** un visitante agrega varios productos, inicia sesión, conserva su carrito y completa los datos obligatorios. El servidor calcula el total correcto y crea un solo pedido pendiente; no acepta datos inválidos, productos ajenos o precios manipulados. Los cambios posteriores en el catálogo no modifican el pedido registrado.
+**Criterio de cierre:** un cliente inicia sesión, agrega varios productos y completa los datos obligatorios; al salir y volver recupera su carrito. El servidor calcula el total correcto y crea un solo pedido pendiente; no acepta datos inválidos, productos ajenos o precios manipulados. Los cambios posteriores en el catálogo no modifican el pedido registrado.
 
 **RNF prioritarios:** RNF-01 a RNF-05, RNF-06, RNF-11.
 
@@ -199,4 +199,4 @@ El checklist será la fuente de seguimiento diario; este plan define secuencia y
 
 ## 7. Resultado esperado
 
-Una única aplicación Laravel multitenant, con interfaz pública de compras y área privada de administración y atención, que permita completar y verificar el flujo de compra y atención por separado en BOCATTO y en el segundo local, sin pagos reales, promociones, reportes ni funcionalidades ajenas al alcance. El escenario inicial de dos negocios conserva la capacidad de incorporar otros. El cierre de cada fase exige comprobar sus criterios y registrar los resultados de las pruebas.
+Una única aplicación Laravel multitenant, con compras para clientes autenticados y áreas de administración y atención por rol, que permita completar y verificar el flujo de compra y atención por separado en BOCATTO y en el segundo local, sin pagos reales, promociones, reportes ni funcionalidades ajenas al alcance. El escenario inicial de dos negocios conserva la capacidad de incorporar otros. El cierre de cada fase exige comprobar sus criterios y registrar los resultados de las pruebas.

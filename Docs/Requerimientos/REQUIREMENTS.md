@@ -24,7 +24,7 @@ Facilitar la compra en línea de comida rápida y la atención de pedidos de cad
 - Alta inicial de negocios y administradores mediante seeders con datos definidos en código, e identificación por subdominio.
 - Cuentas independientes por negocio, autenticación, cambio de contraseña propia y permisos por rol.
 - Administración de categorías, productos, precios, imágenes y disponibilidad manual.
-- Catálogo público, carrito de compras y checkout para clientes autenticados.
+- Catálogo con sesión, carrito de compras y checkout para clientes autenticados.
 - Registro de datos de facturación y entrega a domicilio gratuita.
 - Pago simulado con tarjetas ficticias y confirmación de compra en pantalla.
 - Gestión de cuentas de despachadores, atención de pedidos y seguimiento por estados.
@@ -41,7 +41,7 @@ Los pedidos y pagos se conservarán para la operación y su historial. No se imp
 
 | Actor | Responsabilidades |
 | --- | --- |
-| Visitante | Consultar el catálogo público de un negocio y acceder al registro de clientes o inicio de sesión. |
+| Visitante | Acceder al registro de clientes o al inicio de sesión; no consultar catálogo, imágenes ni carrito. |
 | Cliente | Comprar en su negocio, gestionar su carrito, completar el checkout, pagar con tarjeta ficticia y consultar sus pedidos. |
 | Administrador del negocio | Acceder con la cuenta entregada por el proveedor y administrar las categorías, productos, cuentas de despachadores y pedidos de su tenant. |
 | Despachador | Consultar los pedidos pagados de su negocio, sus productos y datos de entrega necesarios, y actualizar los estados de atención. |
@@ -111,21 +111,21 @@ El administrador deberá poder crear, consultar, modificar y desactivar producto
 
 **Criterio de aceptación:** actualizar un producto modifica el catálogo actual; los productos no disponibles no pueden comprarse y el historial mantiene sus datos originales.
 
-#### RF-07. Consulta pública del catálogo
+#### RF-07. Consulta del catálogo con sesión
 
-El sistema deberá mostrar el catálogo del negocio correspondiente sin exigir inicio de sesión. Los productos estarán organizados por categorías y mostrarán nombre, descripción, precio e imagen cuando exista. El sistema impedirá seleccionar productos no disponibles.
+El sistema deberá mostrar el catálogo del negocio correspondiente exigiendo una cuenta activa y una sesión del mismo negocio. Los productos estarán organizados por categorías y mostrarán nombre, descripción, precio e imagen cuando exista. El sistema impedirá seleccionar productos no disponibles.
 
-**Criterio de aceptación:** un visitante puede explorar el catálogo sin cuenta y solo puede seleccionar productos disponibles del negocio actual.
+**Criterio de aceptación:** sin sesión, la interfaz abre el login y la API rechaza el acceso a productos, categorías e imágenes con 401. Con una cuenta activa, se consulta únicamente el catálogo de su negocio y solo se seleccionan productos disponibles.
 
 ### 5.4. Carrito y finalización de compra
 
 #### RF-08. Carrito de compras
 
-El sistema deberá permitir agregar varios productos mientras se explora el catálogo, acceder a una pantalla de carrito, modificar cantidades positivas, retirar productos, seguir comprando y consultar el subtotal y total. Cada carrito estará limitado a un negocio. El sistema deberá conservar la selección del visitante al autenticarse en ese negocio y exigir una cuenta válida antes del checkout.
+El cliente autenticado podrá agregar varios productos, acceder a su carrito, modificar cantidades positivas, retirar productos, seguir comprando y consultar subtotal y total. Cada cuenta tendrá un único carrito por negocio, conservado al cerrar y volver a iniciar sesión. El catálogo, el carrito y el checkout requieren una cuenta activa.
 
 Antes de confirmar el pedido, el servidor volverá a verificar precios y disponibilidad; informará cualquier cambio y requerirá una nueva confirmación. El envío será gratuito.
 
-Si el visitante inicia sesión y su cuenta ya tiene otro carrito con productos, deberá elegir cuál conservar. No se suman cantidades ni se descarta una selección sin confirmación. Puede modificar un pedido pendiente: al confirmar los cambios se registra su reemplazo y el anterior conserva sus datos históricos.
+La selección pertenece siempre a la cuenta autenticada; no existe carrito de visitante ni elección entre selecciones. Puede modificar un pedido pendiente: al confirmar los cambios se registra su reemplazo y el anterior conserva sus datos históricos.
 
 **Criterio de aceptación:** el cliente agrega varios productos, revisa el carrito, modifica cantidades, inicia sesión si es necesario y conserva la selección del negocio; el total se recalcula y no se aceptan productos ajenos, agotados o cantidades inválidas.
 
@@ -234,9 +234,9 @@ La integración con proveedores de pagos reales o Sandbox está fuera del alcanc
 
 ## 9. Flujo general y estados
 
-1. El visitante accede al subdominio de un negocio y explora su catálogo.
+1. La persona accede al subdominio de un negocio, crea una cuenta o inicia sesión y consulta su catálogo.
 2. Agrega productos y continúa navegando; cuando termina, abre el carrito.
-3. Revisa productos, cantidades y total, y continúa al pago. Si no tiene sesión, se registra o inicia sesión en ese negocio.
+3. Revisa productos, cantidades y total con su cuenta de cliente activa, y continúa al checkout.
 4. En el checkout completa los datos de facturación y entrega, revisa el resumen e ingresa los datos de una tarjeta ficticia.
 5. Presiona «Pagar ahora»; el servidor valida la compra, registra el pedido pendiente y procesa el pago simulado.
 6. Si se aprueba, se descuenta el saldo ficticio y se muestra la confirmación de compra exitosa; el pedido queda Recibido. Si falla, se informa el resultado y se conserva la posibilidad de reintento sin cobro duplicado.

@@ -98,7 +98,7 @@ organización con HTTPS y cookies Secure. CORS no permite otros orígenes.
 - `backend/database/seeders/TenantSeeder.php`: datos iniciales de negocios y administradores.
 - `backend/database/seeders/DatabaseSeeder.php`: ejecuta la carga de los seeders.
 - `backend/database/seeders/CatalogSeeder.php`: menús ficticios separados por negocio.
-- `backend/app/Http/Controllers/CatalogController.php`: consulta pública del menú.
+- `backend/app/Http/Controllers/CatalogController.php`: consulta del menú con sesión activa.
 - `backend/app/Services/CatalogImages.php`: almacenamiento y lectura de imágenes por negocio.
 - `backend/app/Http/Controllers/AuthController.php`: sesión, registro y contraseña propia.
 - `backend/app/Http/Controllers/StaffUserController.php`: administración de usuarios del personal.
@@ -194,8 +194,7 @@ El formulario personal no muestra campos de negocio ni de estado de cuenta.
 
 El cliente autenticado conserva la barra lateral de su cuenta al navegar por
 catálogo, carrito, checkout, pago e historial. La opción actual queda marcada;
-en móvil el mismo menú se abre con el botón lateral. El catálogo de visitantes
-mantiene su presentación pública.
+en móvil el mismo menú se abre con el botón lateral. Sin sesión se muestra el login; el catálogo no tiene una vista anónima.
 
 El administrador dispone de `/admin/usuarios` para crear, consultar, editar,
 activar y desactivar administradores y despachadores de su propio negocio.
@@ -245,12 +244,12 @@ trabajar explícitamente con un negocio y restaurar el contexto anterior al term
 
 ## Catálogo y administración del menú
 
-El catálogo se consulta sin iniciar sesión en la raíz del subdominio:
+El catálogo requiere crear una cuenta e iniciar sesión en el subdominio:
 [BOCATTO](http://bocatto.localhost:5173/) y
 [segundo negocio](http://otro-local.localhost:5173/). Permite buscar por texto,
 filtrar por categoría, precio y disponibilidad, ordenar y consultar el detalle.
 Los precios se presentan en USD. Los productos no disponibles no se pueden seleccionar;
-los productos o categorías desactivados no aparecen en el menú público.
+los productos o categorías desactivados no aparecen en el menú de clientes.
 
 El administrador gestiona `/admin/categorias`, `/admin/productos` y
 `/admin/productos/nuevo`. Puede editar productos, cambiar disponibilidad y
@@ -261,8 +260,7 @@ de su negocio; una clave foránea compuesta también lo garantiza en PostgreSQL.
 El administrador administra su catálogo desde **Productos** y **Categorías**,
 sin una opción adicional de catálogo en su menú. Al abrir `/` o `/catalogo`
 con esa sesión se muestra el panel vacío; los productos se abren desde su opción.
-Los visitantes
-y clientes conservan el catálogo de consulta y compra.
+Los clientes autenticados consultan el catálogo y compran desde su panel.
 
 La disponibilidad es manual, sin inventario. Los controles de promociones,
 reportes y notificaciones no forman parte del catálogo.
@@ -276,8 +274,8 @@ Reemplazar o quitar una imagen elimina únicamente el archivo anterior del produ
 
 | Método y ruta bajo `/api` | Acceso |
 | --- | --- |
-| `GET /catalog/categories`, `GET /catalog/products` | Público, negocio del subdominio |
-| `GET /catalog/products/{product}`, `GET /catalog/products/{product}/image` | Producto visible del negocio |
+| `GET /catalog/categories`, `GET /catalog/products` | Cuenta activa del negocio |
+| `GET /catalog/products/{product}`, `GET /catalog/products/{product}/image` | Cuenta activa y producto visible del negocio |
 | `GET/POST /admin/categories`, `GET/PATCH /admin/categories/{category}` | Administrador |
 | `GET/POST /admin/products`, `GET/PATCH /admin/products/{product}` | Administrador |
 | `GET /admin/products/{product}/image` | Administrador, incluye productos inactivos |
@@ -318,18 +316,16 @@ recursos. Las pruebas verifican CSRF, cookies, sesiones simultáneas y accesos c
 
 ## Carrito, checkout y pedidos
 
-El visitante puede agregar productos desde el catálogo, abrir el panel lateral y
+El cliente autenticado puede agregar productos desde el catálogo, abrir el panel lateral y
 revisar `/carrito`. Permite cambiar cantidades, quitar productos y seguir comprando.
 El límite es de 50 productos diferentes y 99 unidades por producto. Los importes
 se calculan en el servidor con centavos enteros, utilizando el precio vigente.
 Los productos no disponibles deben retirarse antes de confirmar.
 
-El carrito anónimo utiliza una cookie cifrada `food_cart`, HttpOnly, SameSite=Lax,
-exclusiva del host y con duración de 30 días; PostgreSQL conserva solo su hash.
-Cada cuenta de cliente tiene su propio carrito por negocio. Al iniciar sesión o
-registrarse se conserva la selección del visitante. Si ambas selecciones contienen
-productos, un diálogo pide elegir cuál conservar; no las mezcla automáticamente.
-Cerrar sesión no expone el carrito privado al siguiente visitante.
+Cada cuenta de cliente tiene un único carrito por negocio, conservado al cerrar
+y volver a iniciar sesión. Las personas sin sesión no pueden consultar ni modificar
+carritos, incluso con una cookie anterior. No existe selección anónima, mezcla
+de carritos ni diálogo para elegir entre ellos.
 
 `/checkout` requiere una cuenta de cliente activa. Solicita nombres, correo,
 cédula de 10 dígitos, celular de 10 dígitos que empieza por 09, dirección y referencia.
@@ -351,9 +347,8 @@ no puede pagarse en el simulador.
 
 | Método y ruta bajo `/api` | Acceso |
 | --- | --- |
-| `GET /cart` | Visitante o cliente activo del negocio |
+| `GET /cart` | Cliente activo del negocio |
 | `POST /cart/items`, `PATCH/DELETE /cart/items/{product}` | Carrito propio, con CSRF y revisión |
-| `POST /cart/resolve` | Cliente: elige carrito de cuenta o visitante |
 | `POST /cart/reopen` | Cliente: abre edición del pendiente actual |
 | `GET /orders`, `GET /orders/{order}` | Cliente: solo sus pedidos |
 | `POST /orders` | Cliente: registra pendiente, con CSRF y límite de intentos |
@@ -460,7 +455,7 @@ las cuentas de administradores y despachadores desde Usuarios.
 
 El dominio base es `localhost`. La API resuelve los subdominios de los negocios
 registrados. El dominio central muestra el estado de la plataforma; cada
-subdominio tiene su catálogo público, formularios de acceso y páginas privadas según el rol.
+subdominio tiene su catálogo con sesión, formularios de acceso y páginas privadas según el rol.
 `otro-local` es un identificador de demostración, no el nombre comercial
 definitivo del segundo negocio.
 

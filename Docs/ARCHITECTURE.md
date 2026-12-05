@@ -177,8 +177,8 @@ Los roles autenticados serán administrador, despachador
 y cliente. El administrador gestionará catálogo, usuarios del personal
 y pedidos; el despachador solo consultará y atenderá pedidos
 pagados; el cliente solo podrá comprar y consultar sus
-propios datos y pedidos. El catálogo será público, pero
-el checkout requerirá una cuenta activa del negocio.
+propios datos y pedidos. El catálogo y sus imágenes requieren una cuenta activa del negocio;
+el carrito y el checkout requieren además una cuenta de cliente.
 
 Usuarios (`/admin/usuarios` en React y `/api/users` en la API) administra
 solo administradores y despachadores, con roles definidos y sin gestionar
@@ -228,7 +228,7 @@ una necesidad real dentro del proyecto.
 
 ## 6. Estructura general
 
-El catálogo público consulta `/api/catalog/categories` y `/api/catalog/products`.
+El catálogo con sesión consulta `/api/catalog/categories` y `/api/catalog/products`.
 La administración utiliza `/api/admin/categories` y `/api/admin/products`, con
 sesión activa, rol administrador y policies. `Category` y `Product` utilizan
 el mismo aislamiento Eloquent por negocio que las cuentas. La asociación entre
@@ -240,8 +240,8 @@ archivos por la API después de comprobar visibilidad o permisos administrativos
 El navegador no recibe ni elige rutas internas. La categoría inactiva retira sus
 productos de la oferta sin alterar su disponibilidad manual ni borrar registros.
 
-Las imágenes públicas usan caché privada con revalidación obligatoria y ETag;
-la API comprueba tenant y visibilidad antes de responder HTTP 304 sin contenido.
+Las imágenes del catálogo usan caché privada con revalidación obligatoria y ETag;
+la API comprueba sesión activa, tenant y visibilidad antes de responder HTTP 304 sin contenido.
 Las imágenes administrativas mantienen `no-store`. El entorno de desarrollo
 guarda `vendor` en un volumen Docker, usa OPcache con comprobación de cambios
 y cuatro procesos PHP para atender solicitudes simultáneas.
@@ -360,14 +360,14 @@ y bloqueos evitan descuentos duplicados. Un fallo técnico revierte intento, sal
 pedido, historial y vaciado del carrito. El pago se limita además a cinco
 solicitudes por minuto y cliente.
 
-El flujo será: catálogo público → carrito → autenticación
-del cliente → checkout → pago simulado → confirmación
+El flujo será: registro o inicio de sesión → catálogo → carrito
+→ checkout → pago simulado → confirmación
 de compra → atención y seguimiento del pedido.
 
 Cada carrito y pedido pertenecerá a un único negocio.
-La selección del visitante se conservará al autenticarse
-en ese negocio. Si la cuenta ya tiene productos, el cliente
-elegirá cuál de los dos carritos conservar, sin mezcla automática.
+Cada cliente tiene un único carrito por negocio que conserva
+su selección al cerrar y volver a iniciar sesión. No existe
+carrito anónimo ni elección entre selecciones.
 Antes de confirmar, el servidor comprobará
 precios y disponibilidad y solicitará una nueva confirmación
 si han cambiado. El checkout recogerá datos de facturación
@@ -378,9 +378,8 @@ El formulario de tarjeta ficticia se integra en F06.
 La entrega será exclusivamente a domicilio y gratuita;
 no se emitirán facturas electrónicas ni fiscales.
 
-`ShoppingCart` identifica al visitante mediante una cookie cifrada,
-HttpOnly y por host, de 30 días; almacena solo su hash. Para clientes
-usa la cuenta autenticada y bloquea usuario y carrito durante las
+`ShoppingCart` utiliza exclusivamente la cuenta autenticada
+y bloquea usuario y carrito durante las
 operaciones. `CartSummary` calcula los importes con centavos enteros
 y genera una huella del resumen. React envía esa huella y la revisión
 del carrito; las solicitudes desactualizadas reciben un conflicto 409.
@@ -388,8 +387,8 @@ del carrito; las solicitudes desactualizadas reciben un conflicto 409.
 pedido y detalles en una transacción. La clave de confirmación UUID
 y las restricciones únicas impiden duplicar una misma confirmación.
 
-`/api/cart` permite operar únicamente sobre la selección propia del
-visitante o cliente. `/api/orders` requiere una cuenta de cliente activa;
+`/api/cart` permite operar únicamente sobre la selección propia de
+una cuenta de cliente activa. `/api/orders` requiere una cuenta de cliente activa;
 `OrderPolicy` y el filtro de propietario limitan la consulta a sus pedidos.
 Los cuatro modelos de compras usan `BelongsToTenant` y relaciones con
 claves foráneas compuestas. React presenta `/carrito`, `/checkout`,
@@ -449,7 +448,7 @@ Se priorizarán las pruebas de:
 - Integridad de las operaciones.
 - Cuentas con el mismo correo en negocios distintos,
   cambio de contraseña propia y bloqueo de cuentas desactivadas.
-- Conservación del carrito al autenticarse y rechazo
+- Persistencia del carrito de la cuenta entre sesiones y rechazo
   de precios manipulados o productos de otro negocio.
 - Aprobación y rechazo de tarjetas ficticias, concurrencia,
   reintentos y ausencia de datos sensibles en registros.

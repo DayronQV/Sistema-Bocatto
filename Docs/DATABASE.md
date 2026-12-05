@@ -37,7 +37,7 @@ erDiagram
     users ||--o{ order_status_history : realiza
 ```
 
-Todas las entidades comerciales pertenecen a un tenant, aunque el diagrama omita algunas líneas para facilitar la lectura. Una tarjeta puede no identificarse en un intento rechazado. Un carrito puede pertenecer a un visitante sin cuenta.
+Todas las entidades comerciales pertenecen a un tenant, aunque el diagrama omita algunas líneas para facilitar la lectura. Una tarjeta puede no identificarse en un intento rechazado. Cada carrito operativo pertenece a una cuenta de cliente.
 
 ## 3. Convenciones
 
@@ -99,17 +99,17 @@ No imponer unicidad de nombre como regla de negocio no especificada. Una categor
 
 Un producto se compra únicamente si está activo y disponible y su categoría está activa. No almacenar cantidades de existencias ni imágenes binarias en la base.
 
-### 4.5. `carts` — Carritos de visitante o cliente
+### 4.5. `carts` — Carritos de clientes
 
 | Campo | Tipo | Regla o finalidad |
 | --- | --- | --- |
-| `user_id` | `bigint` | Cliente del mismo tenant; NULL para visitante. |
-| `guest_token_hash` | `char(64)` | Hash de un identificador aleatorio de alta entropía; NULL para cliente. |
-| `revision` | `bigint` | Predeterminado `1`; aumenta al modificar o vaciar la selección, o al abrir una edición del pedido pendiente. |
+| `user_id` | `bigint` | Cliente del mismo tenant; obligatorio para todo carrito creado por la aplicación. |
+| `guest_token_hash` | `char(64)`, NULL | Campo técnico sin uso operativo; no identifica ni autoriza carritos. |
+| `revision` | `bigint` | Predeterminado `1`; aumenta al modificar o vaciar la selección, o al editar un pedido pendiente. |
 
-Debe existir **exactamente un propietario**: `user_id` o `guest_token_hash`, nunca ambos ni ninguno. Usar `UNIQUE (tenant_id, user_id)` y `UNIQUE (tenant_id, guest_token_hash)`: los NULL permiten múltiples visitantes o clientes diferentes. El token completo del visitante no se guarda en la base ni en logs; poseer solo un ID de carrito no autoriza acceso.
+`UNIQUE (tenant_id, user_id)` mantiene un carrito por cuenta y negocio. La aplicación siempre asigna el cliente autenticado, sin aceptar un propietario desde el navegador. El esquema conserva `guest_token_hash` y sus restricciones por compatibilidad con las migraciones existentes; no se emite una cookie de carrito ni se recuperan selecciones mediante ese campo.
 
-El token del visitante viaja en una cookie cifrada HttpOnly, SameSite=Lax, exclusiva del host y con vigencia de 30 días. Al iniciar sesión, si la cuenta tiene un carrito vacío se conserva automáticamente la selección del visitante. Si ambos contienen productos, el cliente elige cuál conservar; la otra selección se vacía solo tras confirmarlo. Resolverlo en una transacción con bloqueo de los carritos y sin trasladar datos entre negocios.
+La selección se conserva entre sesiones. Otra cuenta recibe únicamente su propio carrito. Las modificaciones bloquean el usuario y el carrito y comprueban su revisión para rechazar operaciones desactualizadas.
 
 ### 4.6. `cart_items` — Selección del carrito
 
@@ -323,7 +323,7 @@ Bloquear el pedido antes de comprobar la transición e insertar su historial. So
 
 - El mismo correo se admite en dos tenants y se rechaza duplicado dentro de uno.
 - FK compuestas rechazan productos, clientes, tarjetas o actores de otro negocio; consultas y endpoints impiden lecturas cruzadas.
-- Un carrito solo tiene un propietario y conserva la selección al autenticarse según la política definida.
+- Un carrito operativo pertenece a una sola cuenta del negocio y conserva su selección entre sesiones.
 - Solicitudes de checkout repetidas o simultáneas no duplican la compra de una selección.
 - Los importes del pedido coinciden con sus detalles; no se aceptan cantidades inválidas ni precios manipulados.
 - Cambiar el catálogo o desactivar una cuenta no altera el pedido histórico.
