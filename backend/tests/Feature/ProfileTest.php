@@ -8,7 +8,7 @@ use Tests\TenantTestCase;
 class ProfileTest extends TenantTestCase
 {
     #[TestWith(['admin'])]
-    #[TestWith(['worker'])]
+    #[TestWith(['dispatcher'])]
     #[TestWith(['customer'])]
     public function test_all_roles_can_update_their_own_name_without_changing_credentials(string $role): void
     {

@@ -20,21 +20,15 @@ class UserPolicy
 
     public function view(User $actor, User $target): bool
     {
-        return $this->update($actor, $target);
+        return $this->isAdministrator($actor)
+            && (int) $actor->tenant_id === (int) $target->tenant_id
+            && in_array($target->role, User::STAFF_ROLES, true);
     }
 
     public function update(User $actor, User $target): bool
     {
-        return $this->isAdministrator($actor)
-            && (int) $actor->tenant_id === (int) $target->tenant_id
-            && $target->role === 'worker';
-    }
-
-    public function resetPassword(User $actor, User $target): bool
-    {
-        return $this->isAdministrator($actor)
-            && (int) $actor->tenant_id === (int) $target->tenant_id
-            && in_array($target->role, ['worker', 'customer'], true);
+        return $this->view($actor, $target)
+            && $actor->getKey() !== $target->getKey();
     }
 
     private function isAdministrator(User $actor): bool

@@ -217,6 +217,21 @@ class AuthenticationTest extends TenantTestCase
         }
     }
 
+    public function test_administrative_password_reset_is_not_available_even_to_administrators(): void
+    {
+        $target = $this->createAccount($this->bocatto);
+        $cookies = [];
+        $this->loginAs($cookies, $this->administrator)->assertOk();
+
+        $this->requestTo($cookies, $this->bocatto, 'POST', '/api/admin/password-resets', [
+            'email' => $target->email,
+            'password' => 'NuevaClaveSegura123!',
+            'password_confirmation' => 'NuevaClaveSegura123!',
+            'current_password' => $this->password,
+        ])->assertNotFound();
+        $this->assertDatabaseHas('users', ['id' => $target->id, 'password' => $target->password]);
+    }
+
     #[TestWith([['invalid']])]
     #[TestWith(['aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'])]
     #[TestWith(["invalid\0password"])]
@@ -224,7 +239,6 @@ class AuthenticationTest extends TenantTestCase
     {
         $cookies = [];
         $this->loginAs($cookies, $this->administrator)->assertOk();
-        $target = $this->createAccount($this->bocatto);
         $data = [
             'current_password' => $value,
             'password' => 'NuevaClaveSegura123!',
@@ -232,8 +246,6 @@ class AuthenticationTest extends TenantTestCase
         ];
 
         $this->requestTo($cookies, $this->bocatto, 'PUT', '/api/auth/password', $data)
-            ->assertUnprocessable()->assertJsonValidationErrors('current_password');
-        $this->requestTo($cookies, $this->bocatto, 'POST', '/api/admin/password-resets', array_merge($data, ['email' => $target->email]))
             ->assertUnprocessable()->assertJsonValidationErrors('current_password');
         $this->requestTo($cookies, $this->bocatto, 'GET', '/api/auth/me')->assertOk();
     }

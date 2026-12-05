@@ -41,6 +41,7 @@ abstract class TenantTestCase extends TestCase
             '2026_12_04_173949_create_tenants_table.php',
             '2026_12_04_191201_add_tenant_fields_to_users_table.php',
             '2026_12_04_222042_add_auth_version_to_users_table.php',
+            '2026_12_05_045648_rename_worker_role_to_dispatcher.php',
         ] as $migration) {
             (require database_path('migrations/'.$migration))->up();
         }

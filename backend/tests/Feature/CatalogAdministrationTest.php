@@ -26,7 +26,7 @@ class CatalogAdministrationTest extends TenantTestCase
     {
         $cookies = [];
         $this->requestTo($cookies, $this->bocatto, 'GET', '/api/admin/products')->assertUnauthorized();
-        foreach (['worker', 'customer'] as $role) {
+        foreach (['dispatcher', 'customer'] as $role) {
             $user = $this->createAccount($this->bocatto, ['role' => $role]);
             $this->loginAs($cookies, $user)->assertOk();
             $this->requestTo($cookies, $this->bocatto, 'GET', '/api/admin/products')->assertForbidden();

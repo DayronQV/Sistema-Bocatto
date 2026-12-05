@@ -51,7 +51,7 @@ class AuthController extends Controller
         return (new UserResource($user))->response()->header('Cache-Control', 'no-store, private');
     }
 
-    /** El registro público siempre crea un cliente, nunca un administrador o trabajador. */
+    /** El registro público siempre crea un cliente, nunca una cuenta del personal. */
     public function register(CreateAccountRequest $request): JsonResponse
     {
         if (Auth::check()) {

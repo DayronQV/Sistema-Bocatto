@@ -1,6 +1,5 @@
 <?php
 
-use App\Http\Controllers\AdminPasswordController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CartController;
 use App\Http\Controllers\CatalogController;
@@ -9,7 +8,7 @@ use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProductImageController;
-use App\Http\Controllers\WorkerController;
+use App\Http\Controllers\StaffUserController;
 use App\Models\Tenant;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -71,12 +70,8 @@ Route::middleware('web')->group(function (): void {
                 ->except('destroy')->names('api.admin.categories');
             Route::apiResource('/admin/products', ProductController::class)
                 ->except('destroy')->names('api.admin.products');
-            Route::get('/workers', [WorkerController::class, 'index'])->name('api.workers.index');
-            Route::post('/workers', [WorkerController::class, 'store'])->name('api.workers.store');
-            Route::get('/workers/{worker}', [WorkerController::class, 'show'])->name('api.workers.show');
-            Route::patch('/workers/{worker}', [WorkerController::class, 'update'])->name('api.workers.update');
-            Route::post('/admin/password-resets', [AdminPasswordController::class, 'store'])
-                ->middleware('throttle:account-sensitive')->name('api.admin.password-reset');
+            Route::apiResource('/users', StaffUserController::class)
+                ->except('destroy')->names('api.users');
         });
     });
 });
