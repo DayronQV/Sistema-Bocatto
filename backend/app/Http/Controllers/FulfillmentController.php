@@ -58,7 +58,7 @@ class FulfillmentController extends Controller
         $order = Order::where('payment_status', 'paid')->findOrFail($order);
         Gate::authorize('viewFulfillment', $order);
 
-        return new FulfillmentOrderResource($order->load('items', 'statusHistory.actor')->loadCount('items'));
+        return new FulfillmentOrderResource($order->load('items.product.category', 'statusHistory.actor')->loadCount('items'));
     }
 
     /** Avanza un paso el flujo de atención y registra responsable y fecha, sin tocar el pago. */

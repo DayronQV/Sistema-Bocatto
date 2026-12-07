@@ -29,6 +29,7 @@ class OrderResource extends JsonResource
             'items' => $this->whenLoaded('items', fn () => $this->items->map(fn ($item): array => [
                 'product_id' => $item->product_id, 'name' => $item->product_name, 'unit_price' => $item->unit_price,
                 'quantity' => $item->quantity, 'subtotal' => CartSummary::money(CartSummary::cents($item->unit_price) * $item->quantity),
+                'category' => $item->relationLoaded('product') ? $item->product?->category?->name : null,
             ])),
         ];
     }

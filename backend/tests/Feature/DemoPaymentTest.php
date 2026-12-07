@@ -64,6 +64,26 @@ class DemoPaymentTest extends TenantTestCase
             ->assertOk()->assertJsonPath('data.approved_payment.last_four', '0001')->assertJsonCount(1, 'data.status_history');
     }
 
+    public function test_order_history_lists_only_paid_orders_with_stats(): void
+    {
+        // Un pedido confirmado pero no pagado no se registra en el historial.
+        $this->requestTo($this->cookies, $this->bocatto, 'GET', '/api/orders')
+            ->assertOk()->assertJsonCount(0, 'data')->assertJsonPath('stats.total', 0);
+
+        $this->pay()->assertCreated();
+
+        $this->requestTo($this->cookies, $this->bocatto, 'GET', '/api/orders')
+            ->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $this->orderId)
+            ->assertJsonPath('data.0.fulfillment_status', 'preparing')
+            ->assertJsonPath('stats.total', 1)->assertJsonPath('stats.preparing', 1)
+            ->assertJsonPath('stats.on_way', 0)->assertJsonPath('stats.delivered', 0);
+
+        // El filtro por estado respeta el flujo de atención.
+        $this->requestTo($this->cookies, $this->bocatto, 'GET', '/api/orders?status=delivered')
+            ->assertOk()->assertJsonCount(0, 'data');
+    }
+
     public function test_repeated_request_or_another_key_does_not_charge_again(): void
     {
         $data = $this->data();

@@ -153,116 +153,222 @@ export default function FulfillmentPage({ tenant, user, navigate, orderId, baseP
         </div>
       );
     }
+    const current = orderStatus(order);
+
     return (
       <>
-        <div className="page-heading page-heading-actions">
-          <div>
-            <span className="eyebrow">ATENCIÓN DE PEDIDOS</span>
-            <h1>Pedido {orderNumber(order.id)}</h1>
-            <p>Registrado el {formatDate(order.created_at)}.</p>
-          </div>
-          <button className="button button-quiet" onClick={() => navigate(basePath)}>
-            <Icon name="arrow" size={18} /> Volver a pedidos
+        <div className="detail-crumbs">
+          <button className="detail-crumb" onClick={() => navigate(basePath)}>
+            <Icon name="arrow" size={16} /> Pedidos
           </button>
+          <Icon name="chevron" size={14} />
+          <span>Detalle del pedido</span>
         </div>
+
+        <div className="page-heading detail-heading">
+          <span className="detail-heading-icon">
+            <Icon name="cart" size={26} />
+          </span>
+          <div className="detail-heading-text">
+            <h1>Pedido {orderNumber(order.id)}</h1>
+            <p>Registrado el {formatDate(order.created_at)}</p>
+          </div>
+          <div className="detail-heading-actions">
+            <button className="button button-quiet" onClick={() => window.print()}>
+              <Icon name="receipt" size={18} /> Imprimir pedido
+            </button>
+            <button className="button button-quiet" onClick={() => navigate(basePath)}>
+              <Icon name="arrow" size={18} /> Volver a pedidos
+            </button>
+          </div>
+        </div>
+
         {error && (
           <div role="alert" className="alert alert-error">
             {error}
           </div>
         )}
-        <section className="surface fulfillment-detail">
-          <div className="fulfillment-detail-top">
-            <StatusBadge order={order} />
-            {order.next_status ? (
-              <button
-                className="button button-primary"
-                onClick={advanceDetail}
-                disabled={busy}
-              >
-                {busy ? "Actualizando…" : nextActionLabel[order.next_status]}
-                <Icon name="arrow" size={18} />
-              </button>
-            ) : (
-              <span className="form-hint">Este pedido ya fue entregado.</span>
-            )}
+
+        <section className="surface detail-card detail-parties">
+          <div>
+            <h2 className="detail-card-title">
+              <Icon name="user" size={20} /> Datos del cliente
+            </h2>
+            <dl className="detail-fields">
+              <div>
+                <dt>
+                  <Icon name="user" size={16} /> Nombre
+                </dt>
+                <dd>{order.customer_name}</dd>
+              </div>
+              <div>
+                <dt>
+                  <Icon name="phone" size={16} /> Celular
+                </dt>
+                <dd>{order.delivery_phone}</dd>
+              </div>
+              {order.billing_email && (
+                <div>
+                  <dt>
+                    <Icon name="mail" size={16} /> Correo
+                  </dt>
+                  <dd>{order.billing_email}</dd>
+                </div>
+              )}
+            </dl>
           </div>
-          <div className="fulfillment-columns">
-            <section>
-              <h2>
-                <Icon name="receipt" /> Productos
+          <div>
+            <h2 className="detail-card-title">
+              <Icon name="pin" size={20} /> Datos de entrega
+            </h2>
+            <dl className="detail-fields">
+              <div>
+                <dt>
+                  <Icon name="home" size={16} /> Dirección
+                </dt>
+                <dd>{order.delivery_address}</dd>
+              </div>
+              <div>
+                <dt>
+                  <Icon name="info" size={16} /> Referencia
+                </dt>
+                <dd>{order.delivery_reference}</dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+
+        <div className="detail-layout">
+          <div className="detail-main">
+            <section className="surface detail-card">
+              <h2 className="detail-card-title">
+                <Icon name="receipt" size={20} /> Productos del pedido
               </h2>
-              {order.items.map((item) => (
-                <article className="order-history-item" key={item.product_id}>
-                  <span className="order-quantity">{item.quantity} ×</span>
-                  <div>
-                    <strong>{item.name}</strong>
-                    <small>{money(item.unit_price)} por unidad</small>
-                  </div>
-                  <b>{money(item.subtotal)}</b>
-                </article>
-              ))}
-              <p className="fulfillment-total">
-                Total <strong>{money(order.total)}</strong>
-              </p>
-            </section>
-            <section className="order-contact">
-              <h2>
-                <Icon name="pin" /> Datos de entrega
-              </h2>
-              <dl>
-                <div>
-                  <dt>Cliente</dt>
-                  <dd>{order.customer_name}</dd>
-                </div>
-                {order.billing_email && (
-                  <div>
-                    <dt>Correo</dt>
-                    <dd>{order.billing_email}</dd>
-                  </div>
-                )}
-                {order.document_number && (
-                  <div>
-                    <dt>Cédula</dt>
-                    <dd>{order.document_number}</dd>
-                  </div>
-                )}
-                <div>
-                  <dt>Celular</dt>
-                  <dd>{order.delivery_phone}</dd>
-                </div>
-                <div>
-                  <dt>Dirección</dt>
-                  <dd>{order.delivery_address}</dd>
-                </div>
-                <div>
-                  <dt>Referencia</dt>
-                  <dd>{order.delivery_reference}</dd>
+              <div className="table-scroll">
+                <table className="detail-products">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Producto</th>
+                      <th>Categoría</th>
+                      <th className="num">Cantidad</th>
+                      <th className="num">Precio unitario</th>
+                      <th className="num">Subtotal</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {order.items.map((item, index) => (
+                      <tr key={item.product_id ?? index}>
+                        <td className="detail-row-index">{index + 1}</td>
+                        <td>
+                          <strong>{item.name}</strong>
+                        </td>
+                        <td>
+                          {item.category ? (
+                            <span className="category-chip">{item.category}</span>
+                          ) : (
+                            <span className="muted">—</span>
+                          )}
+                        </td>
+                        <td className="num">{item.quantity}</td>
+                        <td className="num">{money(item.unit_price)}</td>
+                        <td className="num">
+                          <strong>{money(item.subtotal)}</strong>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <dl className="detail-totals">
+                <div className="detail-totals-grand">
+                  <dt>Total pagado</dt>
+                  <dd>{money(order.total)}</dd>
                 </div>
               </dl>
             </section>
           </div>
-          {order.status_history.length > 0 && (
-            <section className="fulfillment-timeline">
-              <h2>
-                <Icon name="check" /> Historial de atención
+
+          <aside className="detail-aside">
+            <section className="surface detail-card">
+              <h2 className="detail-card-title">
+                <Icon name="truck" size={20} /> Gestionar pedido
               </h2>
-              <ol>
-                {order.status_history.map((entry) => (
-                  <li key={entry.status}>
-                    <span className="timeline-dot" aria-hidden="true" />
-                    <div>
-                      <strong>{fulfillmentLabels[entry.status]}</strong>
-                      <small>
-                        {formatDate(entry.created_at)}
-                        {entry.actor ? ` · ${entry.actor}` : ""}
-                      </small>
-                    </div>
-                  </li>
-                ))}
+              <span className="detail-field-label">Estado del pedido</span>
+              <div className={`detail-status-box estado-${current.key}`}>
+                <Icon name={current.icon} size={18} />
+                {current.label}
+              </div>
+
+              <ol className="detail-steps">
+                {["preparing", "on_way", "delivered"].map((key) => {
+                  const order_index = ["preparing", "on_way", "delivered"].indexOf(
+                    current.key,
+                  );
+                  const stepIndex = ["preparing", "on_way", "delivered"].indexOf(key);
+                  const state =
+                    stepIndex < order_index
+                      ? "done"
+                      : stepIndex === order_index
+                        ? "current"
+                        : "pending";
+                  return (
+                    <li className={`detail-step is-${state}`} key={key}>
+                      <span className="detail-step-dot">
+                        <Icon
+                          name={state === "done" ? "check" : { preparing: "chef", on_way: "truck", delivered: "check" }[key]}
+                          size={14}
+                        />
+                      </span>
+                      {fulfillmentLabels[key]}
+                    </li>
+                  );
+                })}
               </ol>
+
+              {order.next_status ? (
+                <button
+                  className="button button-primary detail-advance"
+                  onClick={advanceDetail}
+                  disabled={busy}
+                >
+                  <Icon name="check" size={18} />
+                  {busy ? "Actualizando…" : nextActionLabel[order.next_status]}
+                </button>
+              ) : (
+                <p className="detail-done-note">
+                  <Icon name="check" size={16} /> Este pedido ya fue entregado.
+                </p>
+              )}
             </section>
-          )}
-        </section>
+
+            {order.status_history.length > 0 && (
+              <section className="surface detail-card">
+                <h2 className="detail-card-title">
+                  <Icon name="clock" size={20} /> Historial del pedido
+                </h2>
+                <ol className="detail-timeline">
+                  {order.status_history.map((entry, index) => (
+                    <li
+                      className={index === 0 ? "is-latest" : ""}
+                      key={`${entry.status}-${entry.created_at}`}
+                    >
+                      <span className="detail-timeline-dot" aria-hidden="true" />
+                      <div>
+                        <strong>{fulfillmentLabels[entry.status] || entry.status}</strong>
+                        <small>
+                          {formatDate(entry.created_at)}
+                          {entry.actor ? ` · ${entry.actor}` : ""}
+                        </small>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            )}
+          </aside>
+        </div>
       </>
     );
   }

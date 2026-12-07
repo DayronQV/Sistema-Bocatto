@@ -14,11 +14,48 @@ use Illuminate\Support\Facades\Gate;
 /** El cliente registra y consulta sus propios pedidos, sin procesar pagos. */
 class OrderController extends Controller
 {
+    /** El historial del cliente lista solo sus pedidos pagados (un pedido se registra al pagarse). */
     public function index(Request $request): AnonymousResourceCollection
     {
         Gate::authorize('viewAny', Order::class);
 
-        return OrderResource::collection(Order::where('customer_id', $request->user()->id)->with('items')->withCount('paymentAttempts')->orderByDesc('id')->paginate(10));
+        $paid = Order::where('customer_id', $request->user()->id)->where('payment_status', 'paid');
+
+        $orders = (clone $paid)->with('items')->withCount('paymentAttempts');
+
+        if (in_array($request->query('status'), ['preparing', 'on_way', 'delivered'], true)) {
+            $orders->where('fulfillment_status', $request->query('status'));
+        }
+
+        $search = trim((string) $request->query('search', ''));
+        if ($search !== '') {
+            $digits = ltrim($search, '#');
+            $orders->where(function ($query) use ($search, $digits): void {
+                if ($digits !== '' && ctype_digit($digits)) {
+                    $query->orWhere('id', (int) $digits);
+                }
+                $query->orWhereHas('items', fn ($items) => $items->where('product_name', 'ilike', '%'.$search.'%'));
+            });
+        }
+
+        $since = match ($request->query('range')) {
+            'today' => now('America/Guayaquil')->startOfDay(),
+            '7d' => now()->subDays(7),
+            '30d' => now()->subDays(30),
+            default => null,
+        };
+        if ($since !== null) {
+            $orders->where('created_at', '>=', $since);
+        }
+
+        $orders = $orders->orderByDesc('id')->paginate(10);
+
+        return OrderResource::collection($orders)->additional(['stats' => [
+            'total' => (clone $paid)->count(),
+            'preparing' => (clone $paid)->where('fulfillment_status', 'preparing')->count(),
+            'on_way' => (clone $paid)->where('fulfillment_status', 'on_way')->count(),
+            'delivered' => (clone $paid)->where('fulfillment_status', 'delivered')->count(),
+        ]]);
     }
 
     public function show(Request $request, int $order): OrderResource
@@ -26,7 +63,7 @@ class OrderController extends Controller
         $order = Order::where('customer_id', $request->user()->id)->findOrFail($order);
         Gate::authorize('view', $order);
 
-        return new OrderResource($order->load('items', 'approvedPayment.card', 'statusHistory')->loadCount('paymentAttempts'));
+        return new OrderResource($order->load('items.product.category', 'approvedPayment.card', 'statusHistory')->loadCount('paymentAttempts'));
     }
 
     public function store(CheckoutRequest $request, Checkout $checkout): JsonResponse

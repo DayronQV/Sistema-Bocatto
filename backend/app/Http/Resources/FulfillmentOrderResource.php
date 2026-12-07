@@ -35,6 +35,7 @@ class FulfillmentOrderResource extends JsonResource
             'items' => $this->whenLoaded('items', fn () => $this->items->map(fn ($item): array => [
                 'product_id' => $item->product_id, 'name' => $item->product_name, 'unit_price' => $item->unit_price,
                 'quantity' => $item->quantity, 'subtotal' => CartSummary::money(CartSummary::cents($item->unit_price) * $item->quantity),
+                'category' => $item->product?->category?->name,
             ])),
             'status_history' => $this->whenLoaded('statusHistory', fn () => $this->statusHistory->map(fn ($entry): array => [
                 'from_status' => $entry->from_status, 'status' => $entry->to_status,
