@@ -136,6 +136,26 @@ class CheckoutTest extends TenantTestCase
         app(TenantContext::class)->run($this->bocatto, fn () => Order::findOrFail($id)->update(['total' => '0.01']));
     }
 
+    public function test_logout_cancels_the_unpaid_pending_order_and_empties_the_cart(): void
+    {
+        $id = $this->requestTo($this->cookies, $this->bocatto, 'POST', '/api/orders', $this->data())
+            ->assertCreated()->json('data.id');
+
+        $this->requestTo($this->cookies, $this->bocatto, 'POST', '/api/auth/logout')->assertOk();
+
+        app(TenantContext::class)->run($this->bocatto, function () use ($id): void {
+            $order = Order::findOrFail($id);
+            $this->assertNotNull($order->superseded_at, 'El pedido no pagado debe cancelarse al cerrar sesión.');
+            $this->assertSame('pending', $order->payment_status);
+        });
+        $this->assertDatabaseCount('cart_items', 0);
+
+        // Al volver a entrar no queda carrito ni pedido pendiente que reabrir.
+        $this->loginAs($this->cookies, $this->customer)->assertOk();
+        $this->requestTo($this->cookies, $this->bocatto, 'GET', '/api/cart')->assertOk()->assertJsonCount(0, 'data.items');
+        $this->requestTo($this->cookies, $this->bocatto, 'POST', '/api/cart/reopen')->assertConflict();
+    }
+
     private function data(array $overrides = []): array
     {
         return array_replace([

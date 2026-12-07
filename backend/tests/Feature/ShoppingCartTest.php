@@ -77,7 +77,7 @@ class ShoppingCartTest extends TenantTestCase
         $this->requestTo($cookies, $this->bocatto, 'GET', '/api/cart')->assertOk()->assertJsonCount(1, 'data.items');
     }
 
-    public function test_cart_survives_logout_and_login_without_exposing_it_to_others(): void
+    public function test_logout_discards_the_cart_and_does_not_expose_it_to_others(): void
     {
         $product = app(TenantContext::class)->run($this->bocatto, fn () => Product::factory()->create());
         $cookies = $this->customerCookies();
@@ -88,9 +88,11 @@ class ShoppingCartTest extends TenantTestCase
         $otherCustomer = $this->createAccount($this->bocatto);
         $this->loginAs($cookies, $otherCustomer)->assertOk();
         $this->requestTo($cookies, $this->bocatto, 'GET', '/api/cart')->assertOk()->assertJsonCount(0, 'data.items');
+        // Al volver a entrar, la selección no comprada ya no reaparece.
         $this->loginAs($cookies, $this->customer)->assertOk();
         $this->requestTo($cookies, $this->bocatto, 'GET', '/api/cart')
-            ->assertOk()->assertJsonPath('data.items.0.quantity', 2)->assertJsonMissingPath('data.conflict');
+            ->assertOk()->assertJsonCount(0, 'data.items')->assertJsonMissingPath('data.conflict');
+        $this->assertDatabaseCount('cart_items', 0);
     }
 
     public function test_cart_choice_endpoint_does_not_exist(): void

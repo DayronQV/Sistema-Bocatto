@@ -7,6 +7,8 @@ use App\Http\Requests\CreateAccountRequest;
 use App\Http\Requests\LoginRequest;
 use App\Http\Requests\UpdateProfileRequest;
 use App\Http\Resources\UserResource;
+use App\Models\Cart;
+use App\Models\Order;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -14,6 +16,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -124,11 +127,49 @@ class AuthController extends Controller
 
     public function logout(Request $request): JsonResponse
     {
+        $user = $request->user();
+        if ($user !== null) {
+            $this->discardUnpaidSelection($user);
+        }
+
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
         return response()->json(['data' => ['message' => 'Sesión cerrada correctamente.']]);
+    }
+
+    /**
+     * Al cerrar sesión se descarta la selección no comprada: se vacía el carrito del
+     * cliente y se cancela su pedido pendiente sin pagar. Solo un pago aprobado conserva
+     * el pedido, de modo que una selección no reaparece al volver a entrar más tarde.
+     */
+    private function discardUnpaidSelection(User $user): void
+    {
+        if ($user->role !== 'customer' || ! Schema::hasTable('carts')) {
+            return;
+        }
+
+        DB::transaction(function () use ($user): void {
+            $cart = Cart::where('user_id', $user->id)->lockForUpdate()->first();
+            if ($cart === null) {
+                return;
+            }
+
+            Order::where('cart_id', $cart->id)->whereNull('superseded_at')
+                ->whereIn('payment_status', ['pending', 'failed'])
+                ->lockForUpdate()->get()
+                ->each(function (Order $order): void {
+                    $order->superseded_at = now();
+                    $order->save();
+                });
+
+            if ($cart->items()->exists()) {
+                $cart->items()->delete();
+                $cart->revision++;
+                $cart->save();
+            }
+        });
     }
 
     /** Cambia la propia clave y revoca las demás sesiones de esa cuenta. */
