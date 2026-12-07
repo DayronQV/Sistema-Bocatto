@@ -4,6 +4,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CartController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\CategoryController;
+use App\Http\Controllers\FulfillmentController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\ProductController;
@@ -59,6 +60,14 @@ Route::middleware('web')->group(function (): void {
         Route::post('/auth/logout', [AuthController::class, 'logout'])->name('api.auth.logout');
         Route::put('/auth/password', [AuthController::class, 'changePassword'])
             ->middleware('throttle:account-sensitive')->name('api.auth.password');
+
+        // El personal del negocio consulta y avanza la atención de los pedidos pagados.
+        Route::middleware('role:admin,dispatcher')->group(function (): void {
+            Route::get('/fulfillment/orders', [FulfillmentController::class, 'index'])->name('api.fulfillment.index');
+            Route::get('/fulfillment/orders/{order}', [FulfillmentController::class, 'show'])->whereNumber('order')->name('api.fulfillment.show');
+            Route::post('/fulfillment/orders/{order}/status', [FulfillmentController::class, 'advance'])
+                ->whereNumber('order')->middleware('throttle:fulfillment')->name('api.fulfillment.advance');
+        });
 
         Route::middleware('role:admin')->group(function (): void {
             Route::get('/admin/products/{product}/image', ProductImageController::class)->name('api.admin.products.image');

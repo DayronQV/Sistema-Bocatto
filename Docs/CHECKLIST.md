@@ -68,7 +68,7 @@
 - [x] Formulario de pago con titular, número, vencimiento y CVV ficticios; ayuda para practicar y confirmación en pantalla.
 - [x] Validación del servidor: saldo, titular, CVV, vigencia, disponibilidad y propiedad del pedido.
 - [x] Pendientes con vigencia de 24 horas y máximo de tres intentos procesados; repeticiones idempotentes no consumen intentos.
-- [x] Cobro único, estado Pagado/Recibido, historial inicial y vaciado del carrito en una transacción.
+- [x] Cobro único, estado Pagado y En preparación, historial inicial y vaciado del carrito en una transacción.
 - [x] Rechazo sin descuento ni atención; fallos técnicos revierten todas las operaciones.
 - [x] Referencias enmascaradas y credenciales excluidas de respuestas, registros comerciales, logs y datos conservados en sesión.
 - [x] Pruebas de dos procesos simultáneos sobre el mismo pedido y sobre la misma tarjeta, con PostgreSQL aislado.
@@ -77,7 +77,19 @@
 - [x] Navegador: rechazo sin saldo, reintento aprobado, confirmación al recargar, carrito vacío y bloqueo de segundo cobro; vistas de escritorio, móvil y tableta.
 - [x] Cuenta y compra ficticias de la revisión retiradas; las diez tarjetas quedan con sus saldos iniciales.
 
-## F07–F08 — Atención y validación
+## F07 — Atención y seguimiento de pedidos
 
-- [ ] F07: atención y seguimiento de pedidos.
+- [x] Pantalla de pedidos para administrador y despachador: tarjetas de resumen, búsqueda, filtro por estado, tabla paginada y detalle.
+- [x] Transiciones En preparación → En camino → Entregado, un paso a la vez y validadas en el servidor.
+- [x] Cada cambio registra responsable y fecha en `order_status_history`; el historial es de solo inserción.
+- [x] El despachador no recibe datos fiscales (cédula ni correo); el administrador sí.
+- [x] Pedidos pendientes o reemplazados quedan fuera de la atención; el pago no se modifica desde este módulo.
+- [x] El cliente consulta su estado de atención e historial actualizados al volver a abrir el pedido.
+- [x] Aislamiento por negocio y rol: clientes, otros tenants e invitados no acceden a la atención.
+- [x] Límite de 60 solicitudes por minuto y cliente para los cambios de estado.
+- [x] Suite PostgreSQL completa: 224 pruebas correctas; compilación React correcta.
+- [x] Navegador: lista, detalle, avance de estado, historial con responsable y ocultamiento de datos fiscales al despachador.
+
+## F08 — Validación y entrega
+
 - [ ] F08: validación integral y entrega.

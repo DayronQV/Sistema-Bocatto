@@ -14,6 +14,6 @@ class OrderStatusHistoryFactory extends Factory
     {
         return ['tenant_id' => fn (): int => app(TenantContext::class)->id(), 'order_id' => Order::factory(),
             'actor_id' => fn (array $attributes): int => Order::findOrFail($attributes['order_id'])->customer_id,
-            'from_status' => null, 'to_status' => 'received'];
+            'from_status' => null, 'to_status' => 'preparing'];
     }
 }

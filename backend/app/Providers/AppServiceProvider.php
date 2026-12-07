@@ -44,5 +44,7 @@ class AppServiceProvider extends ServiceProvider
             ->by('sensitive:'.app(TenantContext::class)->id().'|'.($request->user()?->id ?? $request->ip()))->response($response));
         RateLimiter::for('payments', static fn (Request $request): Limit => Limit::perMinute(5)
             ->by('payments:'.app(TenantContext::class)->id().'|'.($request->user()?->id ?? $request->ip()))->response($response));
+        RateLimiter::for('fulfillment', static fn (Request $request): Limit => Limit::perMinute(60)
+            ->by('fulfillment:'.app(TenantContext::class)->id().'|'.($request->user()?->id ?? $request->ip()))->response($response));
     }
 }

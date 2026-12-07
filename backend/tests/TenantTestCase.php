@@ -76,7 +76,7 @@ abstract class TenantTestCase extends TestCase
         foreach (['2026_12_05_003842_create_carts_table.php', '2026_12_05_003849_create_cart_items_table.php', '2026_12_05_003855_create_orders_table.php', '2026_12_05_003902_create_order_items_table.php'] as $migration) {
             (require database_path('migrations/'.$migration))->up();
         }
-        foreach (['2026_12_05_012316_create_demo_cards_table.php', '2026_12_05_012322_create_payment_attempts_table.php', '2026_12_05_012333_create_order_status_history_table.php', '2026_12_05_012339_restrict_order_payment_states.php'] as $migration) {
+        foreach (['2026_12_05_012316_create_demo_cards_table.php', '2026_12_05_012322_create_payment_attempts_table.php', '2026_12_05_012333_create_order_status_history_table.php', '2026_12_05_012339_restrict_order_payment_states.php', '2026_12_07_000000_adjust_fulfillment_to_three_states.php'] as $migration) {
             (require database_path('migrations/'.$migration))->up();
         }
     }

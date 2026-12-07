@@ -23,10 +23,10 @@ Definir el alcance y los criterios de diseño de una plataforma multitenant de p
 | Checkout | Pantalla separada con nombres, correo, cédula de 10 dígitos, celular de 10 dígitos que comienza con 09, dirección, referencia y resumen. La cédula se valida por formato, sin consultas oficiales. No se emiten facturas. El formulario de tarjeta ficticia corresponde al simulador de F06. | RF-09, RF-10 |
 | Pedido pendiente | El cliente puede abrir su edición. Al confirmar cambios, el pedido anterior queda reemplazado sin alterar sus datos originales y se registra el nuevo pendiente. Solo el pendiente vigente admite pago. | RF-08, RF-10 |
 | Pago | Simulador interno con tarjetas ficticias predefinidas y saldo de prueba. Valida titular, número, vencimiento, CVV ficticio e importe calculado en el servidor. No admite tarjetas reales ni utiliza una pasarela externa. | RF-11, RF-12, RNF-03 |
-| Confirmación | Una aprobación habilita el pedido como Recibido y muestra el número, resumen y total de la compra en pantalla. El saldo ficticio se descuenta una sola vez. | RF-12 |
+| Confirmación | Una aprobación habilita el pedido en «En preparación» y muestra el número, resumen y total de la compra en pantalla. El saldo ficticio se descuenta una sola vez. | RF-12 |
 | Tarjetas de demostración | Diez tarjetas compartidas exclusivamente en BOCATTO, sin asignación a clientes: cinco con saldo inicial de USD 100 y cinco con USD 0. Titular CLIENTE DE PRUEBA, vencimiento 12/35 y CVV ficticio 123. Repetir el seeder conserva los saldos actuales; los demás negocios no reciben estas tarjetas. | RF-11 |
 | Vigencia y reintentos | Cada pendiente vence a las 24 horas desde su creación y admite tres intentos procesados. Repetir una misma clave devuelve su resultado sin consumir otro intento. Un formulario inválido no crea un intento; las solicitudes se limitan además a cinco por minuto y cliente. | RF-10, RF-11, RF-12 |
-| Atención | Recibido → En preparación → En camino → Entregado. El administrador y despachador actualizan el estado de pedidos pagados; el cliente consulta los propios. | RF-13, RF-14 |
+| Atención | En preparación → En camino → Entregado. El administrador y despachador actualizan el estado de pedidos pagados; el cliente consulta los propios. | RF-13, RF-14 |
 | Contexto comercial | Interfaz en español, moneda USD y zona horaria America/Guayaquil. | RN-05, RNF-05 |
 | Negocios independientes | BOCATTO y cada local tienen sus propios usuarios, catálogo, carritos, pedidos y pagos. Los locales son tenants, no sucursales de BOCATTO. | RF-01, RF-02, RNF-10 |
 

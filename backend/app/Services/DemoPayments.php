@@ -73,9 +73,9 @@ class DemoPayments
                 $card->balance = CartSummary::money(CartSummary::cents($card->balance) - CartSummary::cents($order->total));
                 $card->save();
                 $order->payment_status = 'paid';
-                $order->fulfillment_status = 'received';
+                $order->fulfillment_status = Order::FULFILLMENT_START;
                 $order->save();
-                OrderStatusHistory::create(['order_id' => $order->id, 'actor_id' => $request->user()->id, 'from_status' => null, 'to_status' => 'received']);
+                OrderStatusHistory::create(['order_id' => $order->id, 'actor_id' => $request->user()->id, 'from_status' => null, 'to_status' => Order::FULFILLMENT_START]);
                 $cart->items()->delete();
                 $this->shopping->advance($cart);
             } else {

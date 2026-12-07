@@ -57,6 +57,7 @@ export default function AppShell({
       ? [
           { path: "/admin/productos", label: "Productos", icon: "burger" },
           { path: "/admin/categorias", label: "Categorías", icon: "grid" },
+          { path: "/admin/pedidos", label: "Pedidos", icon: "receipt" },
           { path: "/admin/usuarios", label: "Usuarios", icon: "users" },
         ]
       : []),
@@ -68,7 +69,7 @@ export default function AppShell({
         ]
       : []),
     ...(!admin && !customer
-      ? [{ path: "/", label: "Ver catálogo", icon: "home" }]
+      ? [{ path: "/pedidos", label: "Pedidos", icon: "receipt" }]
       : []),
   ];
   function activeLink(to) {
@@ -81,7 +82,8 @@ export default function AppShell({
     if (to === "/pedidos") return path === to || /^\/pedidos\/\d+$/.test(path);
     return (
       path === to ||
-      (to === "/admin/productos" && path.startsWith("/admin/productos/"))
+      (to === "/admin/productos" && path.startsWith("/admin/productos/")) ||
+      (to === "/admin/pedidos" && path.startsWith("/admin/pedidos/"))
     );
   }
   function go(event, to) {

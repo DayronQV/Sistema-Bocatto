@@ -383,10 +383,10 @@ Un formulario inválido no cuenta como intento. Repetir la misma clave y datos
 recupera el resultado original; no cobra ni consume otro intento. Un rechazo
 mantiene el carrito y el saldo. Se limitan las solicitudes a cinco por minuto y cliente.
 
-Al aprobar, una transacción descuenta el saldo una vez, marca `paid/received`,
+Al aprobar, una transacción descuenta el saldo una vez, marca `paid` e inicia la atención en «En preparación»,
 registra el estado inicial, vacía la selección comprada y muestra «Compra exitosa»
 en el detalle del pedido. Recargar la confirmación no ejecuta otro cobro.
-El cliente consulta ahí el estado Recibido; los controles operativos siguientes
+El cliente consulta ahí el estado En preparación; los controles operativos siguientes
 corresponden a F07. No hay cancelaciones de pagados ni devoluciones.
 
 | Método y ruta bajo `/api` | Acceso |
@@ -407,6 +407,41 @@ mismo pedido o una misma tarjeta en PostgreSQL, con esquemas temporales aislados
 La suite completa tiene 186 pruebas y 952 comprobaciones correctas. React compila;
 el rechazo, reintento, aprobación, vaciado y confirmación se verificaron en navegador,
 incluidas vistas de escritorio, móvil y tableta.
+
+## Atención y seguimiento de pedidos
+
+El administrador y el despachador atienden los pedidos de su negocio desde
+`/admin/pedidos` y `/pedidos` respectivamente. La pantalla muestra tarjetas de resumen
+(total de pedidos, pendientes de pago, en preparación y en camino), un buscador por número
+de pedido o cliente, un filtro por estado y una tabla paginada con número, cliente, fecha,
+total, estado y acceso al detalle. La tabla lista todos los pedidos del negocio, incluidos
+los pendientes de pago, en modo consulta. El detalle presenta los productos, los datos de
+entrega, el historial de atención con su responsable y, para los pedidos pagados, el botón
+que avanza su estado.
+
+El estado avanza un paso a la vez: **En preparación → En camino → Entregado**.
+Cada transición se valida en el servidor dentro de una transacción con bloqueo del pedido,
+registra responsable y fecha en `order_status_history` y respeta las restricciones de la
+base de datos. Un pedido entregado no admite más cambios; las transiciones salteadas o
+repetidas se rechazan. El estado de pago no se modifica desde este módulo.
+
+El despachador consulta solo lo necesario para la entrega: no recibe la cédula ni el correo
+del pedido, que sí ve el administrador. Los pedidos pendientes, fallidos o reemplazados no
+aparecen en la atención. El cliente consulta su estado e historial actualizados al volver a
+abrir su pedido en `/pedidos/{id}`. El administrador crea cuentas de despachador desde
+**Usuarios**.
+
+| Método y ruta bajo `/api` | Acceso |
+| --- | --- |
+| `GET /fulfillment/orders` | Administrador o despachador: pedidos del negocio con filtro, búsqueda y resumen |
+| `GET /fulfillment/orders/{order}` | Administrador o despachador: detalle de un pedido del negocio |
+| `POST /fulfillment/orders/{order}/status` | Administrador o despachador: avanza un paso, con CSRF y límite de solicitudes |
+
+Las transiciones se limitan a 60 solicitudes por minuto y cuenta. El servidor comprueba
+negocio, rol y estado antes de cada cambio; ocultar botones en React no sustituye esos
+controles. Las pruebas PostgreSQL cubren el flujo, el aislamiento por negocio y rol, el
+ocultamiento de datos fiscales al despachador y los cambios concurrentes. La suite completa
+tiene 224 pruebas correctas. React compila; el flujo se verificó en navegador.
 
 ## Datos iniciales de negocios y administradores
 

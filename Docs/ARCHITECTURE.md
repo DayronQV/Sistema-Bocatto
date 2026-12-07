@@ -398,7 +398,7 @@ El pedido se registrará inicialmente pendiente de pago,
 con productos, cantidades, precios y datos históricos que
 no cambiarán al modificar el catálogo. Una aprobación
 descontará el saldo ficticio una sola vez, marcará el pago
-como Pagado y habilitará el pedido como Recibido. Solo
+como Pagado y habilitará el pedido en «En preparación». Solo
 entonces se vaciará el carrito y se mostrará la confirmación
 con el número, resumen, total y acceso al seguimiento.
 Un rechazo permitirá reintentar el pago del mismo pedido
@@ -420,7 +420,7 @@ fecha y resultado, sin datos sensibles de tarjeta.
 
 Los estados de pago y atención se mantendrán separados.
 El administrador y el despachador podrán avanzar pedidos
-pagados por Recibido → En preparación → En camino → Entregado,
+pagados por En preparación → En camino → Entregado,
 registrando fecha y usuario. El cliente consultará el estado
 de sus propios pedidos, sin exigir GPS ni tiempo real.
 El despachador accederá solo a los datos necesarios para
@@ -428,7 +428,7 @@ la atención y entrega, sin modificar pagos ni acceder a
 datos fiscales innecesarios.
 
 La pantalla de pago se abre en `/pedidos/{id}/pagar`. Tras aprobar, el cliente
-consulta la confirmación, referencia enmascarada y estado Recibido en el detalle.
+consulta la confirmación, referencia enmascarada y estado En preparación en el detalle.
 Los pendientes vencidos o sin intentos permiten volver al carrito y confirmar
 un nuevo pedido, conservando el historial anterior.
 

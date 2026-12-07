@@ -16,6 +16,11 @@ use Illuminate\Support\Carbon;
 #[Fillable(['customer_id', 'cart_id', 'cart_revision', 'checkout_key', 'request_hash', 'payment_status', 'fulfillment_status', 'total', 'billing_name', 'billing_email', 'document_number', 'delivery_phone', 'delivery_address', 'delivery_reference', 'superseded_at'])]
 class Order extends Model
 {
+    /** El pedido pagado inicia en «preparing» y avanza en este orden hasta la entrega. */
+    public const FULFILLMENT_START = 'preparing';
+
+    public const FULFILLMENT_FLOW = ['preparing' => 'on_way', 'on_way' => 'delivered'];
+
     /** @use HasFactory<OrderFactory> */
     use BelongsToTenant, HasFactory;
 

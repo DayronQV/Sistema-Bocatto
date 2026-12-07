@@ -122,7 +122,7 @@ Las pruebas y la seguridad se incorporarán en cada fase, no únicamente en F08.
 - Completar el checkout con titular ficticio, número de tarjeta de prueba, vencimiento y CVV ficticio. Identificar el formulario claramente como simulación; aceptar solo tarjetas habilitadas para pruebas, nunca datos reales. Excluir los campos sensibles de logs, sesiones, errores y registros de pedidos/pagos.
 - Implementar validación de tarjeta y saldo, cálculo de importe en servidor y registro de intentos y resultado con referencia interna, tenant, importe, fecha y estado.
 - Aplicar transacciones y control de concurrencia (por ejemplo, bloqueo de saldo y restricciones de unicidad según el diseño) para garantizar un único descuento y aprobación por pedido. No confiar en el navegador para aprobar pagos.
-- Ante aprobación, marcar el pago como Pagado y el pedido como Recibido, vaciar el carrito y mostrar «Compra exitosa» con número, resumen, total y acceso al seguimiento. Ante rechazo, informar el resultado y permitir reintentar el mismo pedido según la política acordada.
+- Ante aprobación, marcar el pago como Pagado y el pedido en preparación, vaciar el carrito y mostrar «Compra exitosa» con número, resumen, total y acceso al seguimiento. Ante rechazo, informar el resultado y permitir reintentar el mismo pedido según la política acordada.
 
 **Criterio de cierre:** una tarjeta ficticia válida produce un único cobro simulado; tarjetas desconocidas, vencidas, con CVV incorrecto o saldo insuficiente se rechazan sin descuento. Repetir o enviar solicitudes simultáneas no duplica pedidos ni cobros ni permite un saldo inconsistente. Refrescar la confirmación no vuelve a cobrar. Ningún dato sensible se registra o expone.
 
@@ -134,7 +134,7 @@ Las pruebas y la seguridad se incorporarán en cada fase, no únicamente en F08.
 
 **Actividades:**
 - Implementar la lista operativa y detalle de pedidos pagados del administrador y despachador de cada negocio. Mostrar al despachador solo productos, cantidades y datos de entrega necesarios; restringir datos fiscales.
-- Implementar transiciones de atención: Recibido → En preparación → En camino → Entregado. Registrar fecha, usuario y pedido de cada cambio, y mantener separados los estados de pago y atención.
+- Implementar transiciones de atención: En preparación → En camino → Entregado (el pedido inicia en preparación al aprobarse el pago). Registrar fecha, usuario y pedido de cada cambio, y mantener separados los estados de pago y atención.
 - Implementar historial y detalle de pedidos propios del cliente, mostrando estado de pago y atención actualizado al volver a consultar. No requerir GPS ni tiempo real.
 
 **Criterio de cierre:** un pedido pagado avanza hasta Entregado y el cliente propietario puede ver cada cambio. Se rechazan transiciones inválidas, accesos cruzados, preparación sin pago y modificaciones de pago por personal operativo.

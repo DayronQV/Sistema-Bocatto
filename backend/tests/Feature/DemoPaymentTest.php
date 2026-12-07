@@ -46,15 +46,15 @@ class DemoPaymentTest extends TenantTestCase
         $this->orderId = $this->placeOrder();
     }
 
-    public function test_approval_debits_once_records_received_and_empties_the_cart(): void
+    public function test_approval_debits_once_starts_preparing_and_empties_the_cart(): void
     {
         Log::spy();
         $response = $this->pay()->assertCreated()->assertJsonPath('data.attempt.outcome', 'approved')
-            ->assertJsonPath('data.order.payment_status', 'paid')->assertJsonPath('data.order.fulfillment_status', 'received')
+            ->assertJsonPath('data.order.payment_status', 'paid')->assertJsonPath('data.order.fulfillment_status', 'preparing')
             ->assertJsonPath('data.attempt.amount', '17.00')->assertJsonPath('data.attempt.last_four', '0001');
         $this->assertDatabaseHas('demo_cards', ['id' => $this->card->id, 'balance' => '83.00']);
         $this->assertDatabaseCount('order_status_history', 1);
-        $this->assertDatabaseHas('order_status_history', ['order_id' => $this->orderId, 'actor_id' => $this->customer->id, 'to_status' => 'received']);
+        $this->assertDatabaseHas('order_status_history', ['order_id' => $this->orderId, 'actor_id' => $this->customer->id, 'to_status' => 'preparing']);
         $this->requestTo($this->cookies, $this->bocatto, 'GET', '/api/cart')->assertOk()->assertJsonCount(0, 'data.items');
         $response->assertDontSee('9000000000000001')->assertJsonMissingPath('data.attempt.request_digest')
             ->assertJsonMissingPath('data.attempt.card_number')->assertJsonMissingPath('data.attempt.cvv');

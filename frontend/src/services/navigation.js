@@ -5,6 +5,7 @@ export function requiresAccount(route) {
 
 export function loginDestination(role, continuation) {
   if (role === "admin") return "/admin";
+  if (role === "dispatcher") return "/pedidos";
   if (role !== "customer") return "/cuenta";
 
   const allowed =

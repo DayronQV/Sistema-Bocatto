@@ -15,6 +15,7 @@ import CartPage from "./pages/CartPage";
 import CheckoutPage from "./pages/CheckoutPage";
 import OrdersPage from "./pages/OrdersPage";
 import PaymentPage from "./pages/PaymentPage";
+import FulfillmentPage from "./pages/FulfillmentPage";
 
 export default function PlatformApp() {
   const [path, setPath] = useState(
@@ -104,11 +105,18 @@ export default function PlatformApp() {
     if (
       user &&
       user.role !== "customer" &&
-      (route === "/checkout" ||
-        route === "/pedidos" ||
-        route.startsWith("/pedidos/"))
+      (route === "/checkout" || /^\/pedidos\/\d+\/pagar$/.test(route))
     )
       navigate(loginDestination(user.role), true);
+    // El historial de pedidos del cliente y la atención del despachador comparten /pedidos.
+    if (
+      user &&
+      !["customer", "dispatcher"].includes(user.role) &&
+      (route === "/pedidos" || /^\/pedidos\/\d+$/.test(route))
+    )
+      navigate(loginDestination(user.role), true);
+    if (user && user.role === "dispatcher" && ["/", "/catalogo"].includes(route))
+      navigate("/pedidos", true);
     if (user && user.role !== "admin" && route.startsWith("/admin/"))
       navigate(loginDestination(user.role), true);
   }, [loading, tenant, user, route, navigate, returnTo]);
@@ -191,7 +199,28 @@ export default function PlatformApp() {
       cart={cart}
       empty={user.role === "admin" && ["/", "/admin", "/catalogo"].includes(route)}
     >
-      {route === "/admin/usuarios" && user.role === "admin" ? (
+      {(route === "/admin/pedidos" ||
+        /^\/admin\/pedidos\/\d+$/.test(route)) &&
+      user.role === "admin" ? (
+        <FulfillmentPage
+          key={route}
+          tenant={tenant}
+          user={user}
+          navigate={navigate}
+          orderId={route.match(/^\/admin\/pedidos\/(\d+)$/)?.[1]}
+          basePath="/admin/pedidos"
+        />
+      ) : (route === "/pedidos" || /^\/pedidos\/\d+$/.test(route)) &&
+        user.role === "dispatcher" ? (
+        <FulfillmentPage
+          key={route}
+          tenant={tenant}
+          user={user}
+          navigate={navigate}
+          orderId={route.match(/^\/pedidos\/(\d+)$/)?.[1]}
+          basePath="/pedidos"
+        />
+      ) : route === "/admin/usuarios" && user.role === "admin" ? (
         <UsersPage currentUser={user} />
       ) : route === "/admin/productos" && user.role === "admin" ? (
         <ProductsPage navigate={navigate} />

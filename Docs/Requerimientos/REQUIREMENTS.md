@@ -247,12 +247,11 @@ La integración con proveedores de pagos reales o Sandbox está fuera del alcanc
 
 | Estado | Significado | Transición normal |
 | --- | --- | --- |
-| Recibido | Pago simulado aprobado; pedido habilitado para atención. | En preparación |
-| En preparación | El negocio prepara los alimentos. | En camino |
+| En preparación | Pago simulado aprobado; el negocio prepara los alimentos. | En camino |
 | En camino | El pedido salió hacia su destino. | Entregado |
 | Entregado | El pedido llegó al cliente. | Ninguna |
 
-El flujo de atención es `Recibido → En preparación → En camino → Entregado`. Un pedido pendiente o con pago fallido no entra en el flujo operativo.
+El flujo de atención es `En preparación → En camino → Entregado`. Un pedido existe para la atención únicamente cuando el pago simulado fue aprobado: al aprobarse, inicia directamente en «En preparación». Una selección sin pagar no se registra como pedido y no entra en el flujo operativo.
 
 ### 9.2. Estados del pago
 

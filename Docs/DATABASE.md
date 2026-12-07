@@ -133,7 +133,7 @@ Se admiten hasta 50 productos distintos por carrito. Las escrituras validan su r
 | `checkout_key` | `uuid` | Clave de idempotencia de la confirmación. |
 | `request_hash` | `char(64)` | Huella de los datos normalizados del checkout, sin datos de tarjeta. |
 | `payment_status` | `varchar(16)` | `pending`, `paid` o `failed`. Inicial: `pending`. |
-| `fulfillment_status` | `varchar(16)` | `received`, `preparing`, `on_way` o `delivered`; NULL antes del pago. |
+| `fulfillment_status` | `varchar(16)` | `preparing`, `on_way` o `delivered`; NULL antes del pago. |
 | `total` | `numeric(12,2)` | Mayor que cero; suma de los detalles, calculada por Laravel. |
 | `billing_name` | `varchar(180)` | Nombres y apellidos del cliente al comprar. |
 | `billing_email` | `varchar(254)` | Correo facilitado para ese pedido. |
@@ -198,10 +198,10 @@ El `id` es la referencia interna del intento. `UNIQUE (tenant_id, order_id, requ
 | --- | --- | --- |
 | `order_id` | `bigint` | Pedido del mismo tenant. |
 | `actor_id` | `bigint` | Cuenta responsable, del mismo tenant. |
-| `from_status` | `varchar(16)` | Estado previo; NULL en la entrada inicial a `received`. |
+| `from_status` | `varchar(16)` | Estado previo; NULL en la entrada inicial a `preparing`. |
 | `to_status` | `varchar(16)` | Estado de atención resultante. |
 
-Registros de solo inserción, con los mismos estados de atención de `orders`. La aprobación genera la entrada inicial a `received`, atribuida al cliente que confirmó el pago; las siguientes entradas corresponden al personal autorizado. Cada entrada conserva responsable y fecha; `payment_attempts` conserva el resultado financiero ficticio.
+Registros de solo inserción, con los mismos estados de atención de `orders`. La aprobación genera la entrada inicial a `preparing`, atribuida al cliente que confirmó el pago; las siguientes entradas corresponden al personal autorizado. Cada entrada conserva responsable y fecha; `payment_attempts` conserva el resultado financiero ficticio.
 
 ## 5. Integridad y aislamiento
 
@@ -248,8 +248,8 @@ El modelo base no exige RLS ni esquemas por tenant. RLS puede evaluarse como pro
 - `CHECK (email = lower(btrim(email)))` junto a la unicidad por tenant.
 - En `carts`: `CHECK ((user_id IS NULL) <> (guest_token_hash IS NULL))`.
 - En intentos: aprobar exige `demo_card_id IS NOT NULL`.
-- En historial: estados permitidos; el estado previo solo es NULL al registrar `received`.
-- En pedidos: `pending/failed` implica atención NULL; `paid` implica `received/preparing/on_way/delivered`. Escribir el CHECK con pruebas explícitas de NULL para que un valor desconocido no lo eluda.
+- En historial: estados permitidos; el estado previo solo es NULL al registrar `preparing`.
+- En pedidos: `pending/failed` implica atención NULL; `paid` implica `preparing/on_way/delivered`. Escribir el CHECK con pruebas explícitas de NULL para que un valor desconocido no lo eluda.
 
 La existencia de detalles, su suma, la propiedad del carrito por el cliente, el rol del comprador/actor, los estados anteriores y la coincidencia entre pago y pedido son reglas **entre filas o tablas**. Validarlas en servicios transaccionales; no intentar resolverlas mediante CHECK con consultas a otras tablas. No introducir triggers generales ni un motor de reglas.
 
@@ -290,13 +290,13 @@ Las FK no crean índices automáticamente en las columnas hijas. Revisar cobertu
 1. Validar cliente, tenant y clave del intento. Bloquear el carrito cuando intervenga, el pedido y después la tarjeta, siempre en un orden consistente. Usar transacciones cortas y bloqueos de filas (`FOR UPDATE`).
 2. Si la clave ya tiene resultado y la huella coincide, devolverlo; rechazar su reutilización con otros datos. Si existe un cobro aprobado, no volver a descontar. Un reintento deliberado usa otra clave, hasta tres intentos procesados por pedido durante su vigencia de 24 horas. Volver a comprobar disponibilidad y respetar el importe histórico del pedido.
 3. Validar el fixture en memoria sin persistir los campos del formulario. Un rechazo crea un intento rechazado y deja el pedido sin atención, con pago `failed`; conserva el carrito y el saldo.
-4. Una aprobación descuenta saldo, registra el intento aprobado, cambia el pedido a `paid/received`, inserta el estado inicial y vacía la selección comprada aumentando su revisión. Todo se confirma en **un solo commit**.
+4. Una aprobación descuenta saldo, registra el intento aprobado, cambia el pedido a `paid` con atención `preparing`, inserta el estado inicial y vacía la selección comprada aumentando su revisión. Todo se confirma en **un solo commit**.
 
 El índice de aprobación única complementa los bloqueos, pero por sí solo no protege el saldo de una tarjeta utilizada por pedidos distintos. El carrito no se vacía si falla la transacción. Los errores técnicos no se convierten en aprobaciones ni se registran con payloads sensibles.
 
 ### Atender pedidos
 
-Bloquear el pedido antes de comprobar la transición e insertar su historial. Solo se avanza por `received → preparing → on_way → delivered` y con pago confirmado.
+Bloquear el pedido antes de comprobar la transición e insertar su historial. Solo se avanza por `preparing → on_way → delivered` y con pago confirmado.
 
 ## 8. Implementación en Laravel
 
