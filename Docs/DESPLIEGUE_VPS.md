@@ -1,0 +1,95 @@
+# Despliegue en un VPS
+
+Esta guía publica Sistema-Bocatto en un servidor Linux con Docker. El entorno de desarrollo
+(`docker-compose.yml`) **no** debe usarse en producción: usa `php artisan serve`, Vite en modo
+desarrollo, `APP_DEBUG=true` y comprueba cambios de código en cada solicitud.
+
+## Qué se despliega
+
+`docker-compose.prod.yml` levanta seis servicios:
+
+| Servicio | Función |
+| --- | --- |
+| `web` | nginx: sirve el frontend compilado y reenvía `/api` a PHP-FPM conservando el `Host` (el negocio se resuelve por el subdominio). |
+| `app` | PHP 8.4-FPM con OPcache sin comprobación de archivos, GD/WebP y phpredis. Guarda en caché la configuración, las rutas y los eventos al arrancar. |
+| `queue` | Trabajador de la cola (comprobantes en PDF). |
+| `scheduler` | Tareas programadas (limpieza de tokens vencidos). |
+| `db` | PostgreSQL 16 con memoria ajustada. |
+| `redis` | Caché y límites de solicitudes en memoria. |
+
+Las fotografías del catálogo viven en el volumen `storage`, compartido por `app` y `queue`; la base de
+datos, en `pgdata`. **Ambos volúmenes deben respaldarse.**
+
+## Requisitos previos
+
+1. Un VPS con 2 GB de RAM como mínimo (Docker y el plugin Compose instalados).
+2. Un dominio con DNS **comodín**: `tudominio.com` y `*.tudominio.com` apuntando a la IP del VPS.
+   Cada negocio vive en `{codigo}.tudominio.com` y la plataforma, en `tudominio.com`.
+3. HTTPS con un certificado comodín. Opciones: poner **Cloudflare** delante (proxy activado, SSL
+   «Full»; mantener `TRUSTED_PROXIES=*`) o terminar TLS en el servidor con un certificado comodín
+   (Let's Encrypt con validación DNS) y un proxy inverso hacia el puerto `WEB_PORT`. Sin HTTPS los tokens
+   viajarían en claro.
+
+## Primera instalación
+
+```bash
+git clone <repositorio> sistema-bocatto && cd sistema-bocatto
+cp deploy/env.production.example .env.production
+```
+
+Editar `.env.production`: dominio (`APP_URL`, `TENANCY_BASE_DOMAIN`, `PLATFORM_ADMIN_EMAIL`), claves
+(`DB_PASSWORD`, `PLATFORM_ADMIN_PASSWORD`) y `APP_KEY`:
+
+```bash
+docker compose -f docker-compose.prod.yml run --rm --entrypoint php app artisan key:generate --show
+```
+
+Construir, arrancar y preparar la base de datos:
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+docker compose -f docker-compose.prod.yml exec app php artisan migrate --force
+docker compose -f docker-compose.prod.yml exec app php artisan db:seed --force
+```
+
+`db:seed` solo crea el superadministrador: en producción no se cargan negocios de demostración. Los
+negocios se registran desde el panel de la plataforma.
+
+Comprobar: `curl https://tudominio.com/api/status` debe responder `{"data":{"status":"ok",...}}`.
+
+## Actualizar
+
+```bash
+git pull
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+docker compose -f docker-compose.prod.yml exec app php artisan migrate --force
+```
+
+Si hay fotografías subidas antes de la optimización de imágenes:
+
+```bash
+docker compose -f docker-compose.prod.yml exec app php artisan catalog:optimize-images
+```
+
+## Qué hace que vaya fluido
+
+- **PHP-FPM + OPcache** (`docker/prod/php.ini`, `fpm.conf`): el código se compila una vez y se reutiliza;
+  varios procesos atienden solicitudes en paralelo. Ajustar `pm.max_children` a la RAM (≈ 16 por cada 2 GB).
+- **Caché de Laravel** (`docker/prod/entrypoint.sh`): `config:cache`, `route:cache` y `event:cache` al
+  arrancar, con las variables reales del contenedor.
+- **Redis** para la caché y los límites de solicitudes: sin una consulta a la base de datos por cada
+  petición. La cola sigue en la base de datos para no perder trabajos.
+- **nginx** (`docker/prod/nginx.conf`): compresión gzip, archivos con huella (`/assets/`) con caché de un
+  año y `index.html` sin caché, de modo que un despliegue nuevo se ve de inmediato.
+- **Imágenes**: se reducen a 1000 px y se guardan en WebP al subirlas; las direcciones con `?v=` se
+  guardan una semana en el navegador.
+- **Contraseñas**: `BCRYPT_ROUNDS=10` (≈ 60 ms por verificación).
+- **Registros**: `LOG_LEVEL=warning`, a la salida de error del contenedor (`docker compose logs app`).
+
+## Seguridad mínima antes de abrir al público
+
+- `APP_DEBUG=false` y `APP_ENV=production` (ya vienen así en el ejemplo).
+- No exponer PostgreSQL ni Redis: no tienen `ports` en el archivo de producción.
+- Cortafuegos del VPS abierto solo a 22, 80 y 443; acceso SSH por llave.
+- Respaldos periódicos: `docker compose -f docker-compose.prod.yml exec db pg_dump -U bocatto bocatto > respaldo.sql`
+  y una copia del volumen `storage`.

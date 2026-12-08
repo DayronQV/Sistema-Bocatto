@@ -119,3 +119,32 @@ docker compose up -d --build app
 **Resultado medido (servidor local).** `/api/status`: de 200–400 ms a unos 60–120 ms. Sesión iniciada (`/auth/me`, `/admin/products`): 70–170 ms. El resto del tiempo es PostgreSQL y el propio PHP.
 
 **Límite conocido.** Mientras el código viva en una carpeta de Windows montada en Docker, siempre habrá cierto costo por archivo. Para llegar a ~10–30 ms, el proyecto tendría que estar en el sistema de archivos de WSL2 (por ejemplo `\wsl$\...`).
+
+## Revisión previa al VPS (8 de diciembre de 2026)
+
+Antes de publicar se revisó el sistema completo, desde el login hasta el panel, y se corrigió lo que
+iba a notarse con más usuarios o con una conexión real a Internet.
+
+| Punto | Antes | Después |
+| --- | --- | --- |
+| Peso de las imágenes (semillas, login y catálogo) | 33,9 MB | 2,1 MB; cada foto del menú pesa ~140 KB |
+| JavaScript inicial del navegador | 535 KB en un solo archivo | 274 KB; las pantallas y el mapa (Leaflet, 161 KB) se descargan al abrirlos |
+| Verificación de una contraseña (bcrypt) | 331 ms (costo 12) | 63 ms (costo 10) |
+| Login del personal (dominio central) | tres verificaciones bcrypt | dos, igual que un intento fallido: no se repite la que ya hizo la búsqueda del negocio |
+| Estadísticas de despacho y reparto | 4 y 3 conteos por solicitud | 1 consulta agrupada cada una |
+| Ventas de los últimos 7 días del panel | traía los pedidos a PHP | PostgreSQL agrupa por día local del negocio |
+| Índices de pedidos y usuarios | faltaban para las colas de despacho y reparto y para buscar por correo | `orders_queue_idx`, `orders_delivery_idx`, `users_email_lookup_idx` |
+
+**Imágenes.** Al subir una foto el servidor la reduce a 1000 px de lado mayor y la guarda en WebP
+(`App\Services\CatalogImages`). El catálogo entrega la dirección con `?v=` (la versión del producto); esa
+dirección se guarda una semana en el navegador, mientras que sin versión se sigue revalidando la
+visibilidad en cada visita. Las fotos subidas antes se convierten con `php artisan catalog:optimize-images`
+(se puede repetir: no vuelve a tocar lo ya optimizado).
+
+**Contraseñas.** El costo de bcrypt se controla con `BCRYPT_ROUNDS`. Las cuentas ya creadas conservan su
+hash anterior (costo 12) hasta que cambien su contraseña; las nuevas y las sembradas usan el valor actual.
+
+**Producción.** El entorno de desarrollo (`php artisan serve`, Vite en desarrollo, depuración activa) es
+más lento que un servidor real. `docker-compose.prod.yml` usa PHP-FPM con OPcache, nginx, Redis y las cachés
+de Laravel; ver `Docs/DESPLIEGUE_VPS.md`. Con esa pila, en la máquina de desarrollo, el panel del administrador
+responde en ~50 ms y el login en ~280 ms (de los cuales ~120 ms son las dos verificaciones bcrypt).

@@ -249,9 +249,10 @@ archivos por la API después de comprobar visibilidad o permisos administrativos
 El navegador no recibe ni elige rutas internas. La categoría inactiva retira sus
 productos de la oferta sin alterar su disponibilidad manual ni borrar registros.
 
-Las imágenes del catálogo usan caché privada con revalidación obligatoria y ETag;
-la API comprueba sesión activa, tenant y visibilidad antes de responder HTTP 304 sin contenido.
-Las imágenes administrativas mantienen `no-store`. El entorno de desarrollo
+Las fotos se reducen a 1000 px y se guardan en WebP al subirlas. Una dirección con la versión vigente
+(`?v=`, la que entrega el catálogo) se guarda una semana en el navegador; sin versión, o con una vieja,
+la caché es privada con revalidación obligatoria y ETag: la API comprueba el negocio y la visibilidad
+antes de responder HTTP 304 sin contenido. Las imágenes administrativas mantienen `no-store`. El entorno de desarrollo
 guarda `vendor` en un volumen Docker, usa OPcache con comprobación de cambios
 y cuatro procesos PHP para atender solicitudes simultáneas.
 

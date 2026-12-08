@@ -1,0 +1,13 @@
+.git
+**/node_modules
+**/dist
+backend/vendor
+backend/.env
+backend/.env.*
+backend/storage/logs/*
+backend/storage/framework/cache/data/*
+backend/storage/framework/views/*.php
+backend/storage/app/private/*
+backend/tests
+frontend/tests
+Docs

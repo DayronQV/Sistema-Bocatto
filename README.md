@@ -272,6 +272,7 @@ Las imágenes opcionales admiten PNG, JPG o WEBP, hasta 5 MB y 4096 × 4096 píx
 El servidor valida el contenido, genera el nombre y guarda los archivos en
 `backend/storage/app/private/catalog/{tenant_id}/`. Se sirven por rutas de API
 que comprueban el negocio y la visibilidad; no es necesario ejecutar `storage:link`.
+Las fotos se reducen a 1000 px y se guardan como WebP; `php artisan catalog:optimize-images` convierte las anteriores.
 Reemplazar o quitar una imagen elimina únicamente el archivo anterior del producto.
 `docker/app/uploads.ini` configura PHP para recibir estos formularios.
 
@@ -486,6 +487,12 @@ de contacto, su logo y su primera cuenta administradora, y puede suspenderlo o r
 (un negocio suspendido bloquea a su personal y a sus clientes). El código (subdominio) no
 cambia una vez creado. La cuenta del superadministrador vive en la tabla `platform_admins`,
 con su propia guard (`platform`) y sin pertenecer a ningún negocio.
+
+## Producción (VPS)
+
+El despliegue con PHP-FPM, nginx, Redis y HTTPS está en `Docs/DESPLIEGUE_VPS.md`
+(`docker-compose.prod.yml`, `deploy/env.production.example`). Las causas de lentitud revisadas y
+sus correcciones están en `Docs/LATENCIA.md`.
 
 ## Configuración local
 
