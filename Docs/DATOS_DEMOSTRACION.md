@@ -1,4 +1,4 @@
-# Datos de demostración de Fast Food
+# Datos de demostración de Fast Food y Burger City
 
 Todo es **ficticio** y solo existe en local o testing (`FastFoodSeeder` + `FastFoodOperationSeeder`). Las personas,
 correos, cédulas, teléfonos y direcciones están inventados, aunque parecen reales; ningún correo recibe mensajes.
@@ -60,3 +60,66 @@ en mayúsculas y sin tildes. Arrancan con 150,00 USD y el saldo ya descuenta lo 
 - **Cliente**: ve sus pedidos con su estado y descarga el comprobante. Santiago y Paula tienen un pedido por pagar con
   su tarjeta; Daniela tiene uno rechazado que puede reintentar.
 - **Administrador**: el panel muestra ventas de los últimos siete días, pedidos por estado y el equipo.
+
+---
+
+# Burger City
+
+Mismo esquema que Fast Food, con otras personas (de Guayaquil) y el **mismo menú, precios e imágenes** (solo la «Doble
+Fast Food» se llama aquí «Doble Burger City»). Lo carga `BurgerCityOperationSeeder`, que también se ejecuta con
+`migrate:fresh --seed`:
+
+```powershell
+# Cargar solo la operación de Burger City sin borrar nada (si ya hay pedidos, no los vuelve a crear)
+docker compose exec -T app php artisan db:seed --class=BurgerCityOperationSeeder
+```
+
+Los clientes entran y pueden **crear su cuenta** en `http://burger-city.localhost:5173/` (iniciar sesión o «Crear cuenta»);
+el personal, por el acceso central `http://localhost:5173/` indicando el negocio.
+
+El negocio y su administrador ya existen en el entorno local (los registró el superadministrador): el seeder **no toca** esa
+cuenta ni el logo. Solo en una base nueva crea el negocio con un administrador de demostración
+(`burgercity@gmail.com` / `burgercity123`).
+
+## Contraseñas
+
+| Rol | Contraseña |
+|---|---|
+| Despachadores | `despacho123` |
+| Repartidores | `reparto123` |
+| Clientes | `cliente123` |
+
+## Personal
+
+| Rol | Nombre | Correo |
+|---|---|---|
+| Despachador | Verónica Plaza Alcívar | veronica.plaza@gmail.com |
+| Despachador | Ángel Burgos Tomalá | angel.burgos@hotmail.com |
+| Repartidor | Jhon Alvarado Pincay | jhon.alvarado@gmail.com |
+| Repartidor | Bryan Mite Quimí | bryan.mite@outlook.com |
+| Repartidor | Wendy Chalén Franco | wendy.chalen@hotmail.com |
+| Repartidor (desactivado) | Marcos Suárez Lindao | marcos.suarez@gmail.com |
+
+## Clientes y tarjetas
+
+Tarjetas ficticias que vencen en `12/35`, CVV `123`, titular en mayúsculas y sin tildes; arrancan con 150,00 USD y el saldo
+ya descuenta lo comprado.
+
+| Cliente | Correo | Tarjeta | Pedidos |
+|---|---|---|---|
+| Lucía Vera Mendoza | lucia.vera@gmail.com | 9200000000000010 | 2 entregados, 1 en camino, 1 en preparación |
+| Andrés Macías Zambrano | andres.macias@hotmail.com | 9200000000000011 | 2 entregados (uno con un pago rechazado antes), 1 en preparación |
+| Gabriela Palacios Idrovo | gabriela.palacios@outlook.com | 9200000000000012 | 2 entregados, 1 en preparación |
+| Fabricio Intriago Solórzano | fabricio.intriago@gmail.com | 9200000000000013 | 1 entregado, 1 en camino, 1 pendiente de pago |
+| Carolina Burgos Anchundia | carolina.burgos@gmail.com | 9200000000000014 | 1 entregado, 1 en camino, 1 en preparación; carrito con productos |
+| Esteban Castro Villamar | esteban.castro@hotmail.com | 9200000000000015 | 1 entregado, 1 en camino, 1 con pago rechazado |
+| Mónica Yagual Reyes | monica.yagual@outlook.com | 9200000000000016 | 1 entregado, 1 pendiente de pago |
+| Martín Loor Cevallos | martin.loor@gmail.com | 9200000000000017 | 1 entregado, 1 en camino, 1 en preparación |
+
+## Qué se puede probar
+
+- **Despachador o administrador**: 5 pedidos en preparación, 5 en camino y 11 entregados; enviar uno exige elegir un
+  repartidor activo (Marcos no aparece).
+- **Repartidor**: Jhon tiene 2 en camino y 4 entregados; puede marcar uno en camino como entregado.
+- **Cliente**: Fabricio y Mónica tienen un pedido por pagar con su tarjeta; Esteban tiene uno rechazado que puede reintentar.
+- **Aislamiento**: ninguna de estas cuentas existe en Fast Food, ni los pedidos se mezclan entre los dos negocios.

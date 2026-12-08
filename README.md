@@ -478,6 +478,8 @@ Eso borra todos los datos locales. Para cargar solo el negocio de demostración 
 (14 entregados, 6 en camino, 6 en preparación, 2 por pagar y 1 con pago rechazado), con su historial, su repartidor y su
 comprobante en PDF. Los nombres, correos y contraseñas están en [`Docs/DATOS_DEMOSTRACION.md`](Docs/DATOS_DEMOSTRACION.md);
 para cargarlo sin borrar nada: `php artisan db:seed --class=FastFoodOperationSeeder` (si el negocio ya tiene pedidos, solo asegura las cuentas).
+Lo mismo existe para **Burger City** (`BurgerCityOperationSeeder`): el mismo menú e imágenes, 2 despachadores, 3 repartidores
+activos (y uno desactivado), 8 clientes y 24 pedidos. Si el negocio ya existe, conserva su perfil y su administrador.
 No hay registro público de negocios. El superadministrador entra por el mismo login
 central (`http://localhost:5173`) y, desde **Negocios**, registra cada negocio con sus datos
 de contacto, su logo y su primera cuenta administradora, y puede suspenderlo o reactivarlo
