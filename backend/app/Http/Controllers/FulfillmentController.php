@@ -51,13 +51,16 @@ class FulfillmentController extends Controller
             ->orderByDesc('id')
             ->paginate($validated['per_page'] ?? 5);
 
-        $paid = Order::where('payment_status', 'paid');
+        // Una sola consulta agrupada en lugar de cuatro conteos.
+        $byStatus = Order::where('payment_status', 'paid')
+            ->selectRaw('fulfillment_status, count(*) as total')
+            ->groupBy('fulfillment_status')->pluck('total', 'fulfillment_status');
 
         return FulfillmentOrderResource::collection($orders)->additional(['stats' => [
-            'total' => (clone $paid)->count(),
-            'preparing' => (clone $paid)->where('fulfillment_status', 'preparing')->count(),
-            'on_way' => (clone $paid)->where('fulfillment_status', 'on_way')->count(),
-            'delivered' => (clone $paid)->where('fulfillment_status', 'delivered')->count(),
+            'total' => (int) $byStatus->sum(),
+            'preparing' => (int) ($byStatus['preparing'] ?? 0),
+            'on_way' => (int) ($byStatus['on_way'] ?? 0),
+            'delivered' => (int) ($byStatus['delivered'] ?? 0),
         ]]);
     }
 

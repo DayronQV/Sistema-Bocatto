@@ -45,10 +45,13 @@ class DeliveryController extends Controller
             ->orderByDesc('id')
             ->paginate($validated['per_page'] ?? 5);
 
+        $byStatus = (clone $mine)->selectRaw('fulfillment_status, count(*) as total')
+            ->groupBy('fulfillment_status')->pluck('total', 'fulfillment_status');
+
         return FulfillmentOrderResource::collection($orders)->additional(['stats' => [
-            'total' => (clone $mine)->count(),
-            'on_way' => (clone $mine)->where('fulfillment_status', 'on_way')->count(),
-            'delivered' => (clone $mine)->where('fulfillment_status', 'delivered')->count(),
+            'total' => (int) $byStatus->sum(),
+            'on_way' => (int) ($byStatus['on_way'] ?? 0),
+            'delivered' => (int) ($byStatus['delivered'] ?? 0),
         ]]);
     }
 

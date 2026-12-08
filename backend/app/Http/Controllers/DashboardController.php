@@ -85,11 +85,15 @@ class DashboardController extends Controller
             $from->copy()->addDays($offset)->toDateString() => ['orders' => 0, 'cents' => 0],
         ]);
 
-        foreach ($query->where('created_at', '>=', $from)->get(['created_at', 'total']) as $order) {
-            $date = $order->created_at->copy()->setTimezone($timezone)->toDateString();
+        // Agrupa en PostgreSQL por día local del negocio: no trae los pedidos a PHP.
+        $rows = $query->where('created_at', '>=', $from)
+            ->selectRaw('(created_at at time zone ? at time zone ?)::date as day, count(*) as orders, sum(total) as total', [config('app.timezone'), $timezone])
+            ->groupBy('day')->get();
+
+        foreach ($rows as $row) {
+            $date = (string) $row->day;
             if ($days->has($date)) {
-                $day = $days[$date];
-                $days[$date] = ['orders' => $day['orders'] + 1, 'cents' => $day['cents'] + (int) round((float) $order->total * 100)];
+                $days[$date] = ['orders' => (int) $row->orders, 'cents' => (int) round((float) $row->total * 100)];
             }
         }
 
