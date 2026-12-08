@@ -7,12 +7,16 @@ use App\Services\CartSummary;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
-/** Muestra el pedido pagado al personal; el despachador no recibe datos fiscales que no necesita. */
+/**
+ * Muestra el pedido pagado al personal. El correo y la cédula de facturación los ve el administrador y, solo en el
+ * detalle de un pedido, el despachador; el repartidor nunca los recibe.
+ */
 class FulfillmentOrderResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        $isAdmin = $request->user()?->role === 'admin';
+        $role = $request->user()?->role;
+        $seesBilling = $role === 'admin' || ($role === 'dispatcher' && $this->relationLoaded('items'));
 
         return [
             'id' => $this->id,
@@ -36,8 +40,8 @@ class FulfillmentOrderResource extends JsonResource
                 'id' => $this->delivery->id,
                 'name' => $this->delivery->name,
             ] : null),
-            'billing_email' => $this->when($isAdmin, fn (): string => $this->billing_email),
-            'document_number' => $this->when($isAdmin, fn (): string => $this->document_number),
+            'billing_email' => $this->when($seesBilling, fn (): string => $this->billing_email),
+            'document_number' => $this->when($seesBilling, fn (): string => $this->document_number),
             'items' => $this->whenLoaded('items', fn () => $this->items->map(fn ($item): array => [
                 'product_id' => $item->product_id, 'name' => $item->product_name, 'unit_price' => $item->unit_price,
                 'quantity' => $item->quantity, 'subtotal' => CartSummary::money(CartSummary::cents($item->unit_price) * $item->quantity),

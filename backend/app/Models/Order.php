@@ -21,6 +21,9 @@ class Order extends Model
 
     public const FULFILLMENT_FLOW = ['preparing' => 'on_way', 'on_way' => 'delivered'];
 
+    /** Orden de las listas de atención: primero lo que requiere acción y al final lo ya entregado. */
+    public const PRIORITY_ORDER_SQL = "CASE fulfillment_status WHEN 'preparing' THEN 0 WHEN 'on_way' THEN 1 ELSE 2 END";
+
     /** @use HasFactory<OrderFactory> */
     use BelongsToTenant, HasFactory;
 

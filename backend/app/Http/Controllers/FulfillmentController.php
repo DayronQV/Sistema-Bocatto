@@ -46,6 +46,8 @@ class FulfillmentController extends Controller
                     }
                 });
             })
+            // Lo pendiente primero: en preparación, luego en camino y al final lo entregado; dentro de cada grupo, lo más reciente.
+            ->orderByRaw(Order::PRIORITY_ORDER_SQL)
             ->orderByDesc('id')
             ->paginate($validated['per_page'] ?? 5);
 

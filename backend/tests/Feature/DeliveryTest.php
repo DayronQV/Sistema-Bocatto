@@ -6,6 +6,7 @@ use App\Models\DemoCard;
 use App\Models\Product;
 use App\Models\User;
 use App\Tenancy\TenantContext;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\TenantTestCase;
@@ -66,6 +67,21 @@ class DeliveryTest extends TenantTestCase
             ->assertJsonMissingPath('data.0.billing_email');
     }
 
+    public function test_courier_sees_on_way_deliveries_before_the_delivered_ones(): void
+    {
+        $this->assignToCourier();
+        $second = $this->placePaidOrder();
+        DB::table('orders')->where('id', $second)->update(['fulfillment_status' => 'on_way', 'delivery_id' => $this->courier->id]);
+        $this->deliver()->assertOk();
+        $third = $this->placePaidOrder();
+        DB::table('orders')->where('id', $third)->update(['fulfillment_status' => 'on_way', 'delivery_id' => $this->courier->id]);
+
+        // El pedido entregado va al final aunque sea el más antiguo; lo que sigue en camino, más reciente primero.
+        $this->requestTo($this->rider, $this->business, 'GET', '/api/delivery/orders')->assertOk()
+            ->assertJsonPath('data.*.id', [$third, $second, $this->orderId])
+            ->assertJsonPath('data.2.fulfillment_status', 'delivered');
+    }
+
     public function test_courier_sees_assigned_order_detail_with_delivery_data(): void
     {
         $this->assignToCourier();
@@ -79,6 +95,8 @@ class DeliveryTest extends TenantTestCase
             ->assertJsonPath('data.delivery_lng', -79.92)
             ->assertJsonCount(1, 'data.items')
             ->assertJsonPath('data.items.0.quantity', 2)
+            ->assertJsonCount(2, 'data.status_history')
+            ->assertJsonPath('data.status_history.1.status', 'on_way')
             ->assertJsonMissingPath('data.document_number');
     }
 
@@ -87,7 +105,9 @@ class DeliveryTest extends TenantTestCase
         $this->assignToCourier();
 
         $this->deliver()->assertOk()->assertJsonPath('data.fulfillment_status', 'delivered')
-            ->assertJsonPath('data.next_status', null);
+            ->assertJsonPath('data.next_status', null)
+            ->assertJsonCount(3, 'data.status_history')
+            ->assertJsonPath('data.status_history.2.status', 'delivered');
         $this->assertDatabaseHas('orders', ['id' => $this->orderId, 'fulfillment_status' => 'delivered']);
         $this->assertDatabaseHas('order_status_history', [
             'order_id' => $this->orderId, 'actor_id' => $this->courier->id, 'from_status' => 'on_way', 'to_status' => 'delivered',

@@ -40,6 +40,8 @@ class DeliveryController extends Controller
                     }
                 });
             })
+            // Lo pendiente primero: en preparación, luego en camino y al final lo entregado; dentro de cada grupo, lo más reciente.
+            ->orderByRaw(Order::PRIORITY_ORDER_SQL)
             ->orderByDesc('id')
             ->paginate($validated['per_page'] ?? 5);
 
@@ -55,7 +57,7 @@ class DeliveryController extends Controller
         $order = Order::where('payment_status', 'paid')->findOrFail($order);
         Gate::authorize('viewAssigned', $order);
 
-        return new FulfillmentOrderResource($order->load('items.product.category', 'delivery')->loadCount('items'));
+        return new FulfillmentOrderResource($order->load('items.product.category', 'statusHistory.actor', 'delivery')->loadCount('items'));
     }
 
     /** Marca como «Entregado» un pedido asignado que está en camino. */
@@ -93,6 +95,6 @@ class DeliveryController extends Controller
             return $locked;
         });
 
-        return new FulfillmentOrderResource($updated->load('items', 'delivery')->loadCount('items'));
+        return new FulfillmentOrderResource($updated->load('items.product.category', 'statusHistory.actor', 'delivery')->loadCount('items'));
     }
 }
