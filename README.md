@@ -470,6 +470,11 @@ docker compose exec -T app php artisan migrate:fresh --seed --force
 ```
 
 Eso borra todos los datos locales. Para cargar solo el negocio de demostración sin borrar nada: `php artisan db:seed --class=FastFoodSeeder`.
+`DatabaseSeeder` también carga **la operación completa de Fast Food** (`FastFoodOperationSeeder`): 2 despachadores,
+4 repartidores activos (y uno desactivado), 10 clientes con su tarjeta y 29 pedidos en todas las etapas del flujo
+(14 entregados, 6 en camino, 6 en preparación, 2 por pagar y 1 con pago rechazado), con su historial, su repartidor y su
+comprobante en PDF. Los nombres, correos y contraseñas están en [`Docs/DATOS_DEMOSTRACION.md`](Docs/DATOS_DEMOSTRACION.md);
+para cargarlo sin borrar nada: `php artisan db:seed --class=FastFoodOperationSeeder` (si el negocio ya tiene pedidos, solo asegura las cuentas).
 No hay registro público de negocios. El superadministrador entra por el mismo login
 central (`http://localhost:5173`) y, desde **Negocios**, registra cada negocio con sus datos
 de contacto, su logo y su primera cuenta administradora, y puede suspenderlo o reactivarlo
