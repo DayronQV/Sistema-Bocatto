@@ -15,6 +15,9 @@ WORKDIR /app
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
+# El frontend distingue la página central de los negocios con el dominio base, que se fija al compilar.
+ARG VITE_TENANCY_BASE_DOMAIN=localhost
+ENV VITE_TENANCY_BASE_DOMAIN=$VITE_TENANCY_BASE_DOMAIN
 RUN npm run build
 
 # ---------- API: PHP-FPM ----------
