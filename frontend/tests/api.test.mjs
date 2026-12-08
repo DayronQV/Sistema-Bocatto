@@ -2,14 +2,20 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 let moduleId = 0;
-async function freshApi(t, handler) {
+async function fresh(t, handler) {
   t.mock.method(globalThis, "fetch", handler);
   const originalWindow = globalThis.window;
   globalThis.window = new EventTarget();
   t.after(() => {
     globalThis.window = originalWindow;
   });
-  return import("../src/services/api.js?test=" + moduleId++);
+  const session = await import("../src/services/session.js");
+  session.clearToken();
+  t.after(() => session.clearToken());
+  const { api, prefetch } = await import(
+    "../src/services/api.js?test=" + moduleId++
+  );
+  return { api, prefetch, session };
 }
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -18,153 +24,112 @@ function json(data, status = 200) {
   });
 }
 
-test("varias escrituras reutilizan el token y los GET no lo solicitan", async (t) => {
+test("sin token no se envía Authorization y no hay cookies ni CSRF", async (t) => {
   const calls = [];
-  const { api } = await freshApi(t, async (url, options) => {
+  const { api } = await fresh(t, async (url, options) => {
     calls.push({ url, options });
-    return json({
-      data: url.endsWith("/auth/csrf")
-        ? { csrf_token: "session-one" }
-        : { ok: true },
-    });
+    return json({ data: { ok: true } });
   });
   await api("/catalog/products");
   await api("/cart/items", { method: "POST", data: { quantity: 1 } });
-  await api("/cart/items/1", { method: "PATCH", data: { quantity: 2 } });
-  assert.equal(calls.filter((c) => c.url.endsWith("/auth/csrf")).length, 1);
-  for (const call of calls.filter((c) => c.options.method !== "GET")) {
-    assert.equal(call.options.headers["X-CSRF-TOKEN"], "session-one");
-    assert.equal(call.options.credentials, "same-origin");
+  assert.equal(calls.length, 2, "las escrituras ya no consultan /auth/csrf");
+  for (const call of calls) {
+    assert.equal(call.options.headers.Authorization, undefined);
+    assert.equal(call.options.headers["X-CSRF-TOKEN"], undefined);
+    assert.equal(call.options.credentials, "omit");
   }
 });
 
-test("escrituras simultáneas comparten una consulta CSRF", async (t) => {
-  let csrfCalls = 0;
-  let release;
-  const gate = new Promise((resolve) => {
-    release = resolve;
-  });
-  const { api } = await freshApi(t, async (url) => {
-    if (url.endsWith("/auth/csrf")) {
-      csrfCalls++;
-      await gate;
-      return json({ data: { csrf_token: "shared" } });
-    }
-    return json({ data: { ok: true } });
-  });
-  const first = api("/one", { method: "POST", data: {} });
-  const second = api("/two", { method: "POST", data: {} });
-  release();
-  await Promise.all([first, second]);
-  assert.equal(csrfCalls, 1);
-});
-
-test("login y logout invalidan el token aunque una autenticación falle", async (t) => {
-  let tokenNumber = 0;
+test("el inicio de sesión guarda el token y las siguientes solicitudes lo envían", async (t) => {
   const sent = [];
-  const { api } = await freshApi(t, async (url, options) => {
-    if (url.endsWith("/auth/csrf"))
-      return json({ data: { csrf_token: "token-" + ++tokenNumber } });
-    sent.push(options.headers["X-CSRF-TOKEN"]);
+  const { api, session } = await fresh(t, async (url, options) => {
+    sent.push(options.headers.Authorization);
     return url.endsWith("/auth/login")
-      ? json({ message: "Credenciales inválidas" }, 422)
-      : json({ data: {} });
+      ? json({ data: { id: 1 }, meta: { token: "1|abc", token_type: "Bearer" } })
+      : json({ data: { ok: true } });
   });
-  await api("/auth/login", { method: "POST", data: {} }).catch((err) =>
-    assert.equal(err.status, 422),
+  assert.deepEqual(await api("/auth/login", { method: "POST", data: {} }), { id: 1 });
+  assert.equal(session.getToken(), "1|abc");
+  await api("/auth/me");
+  await api("/cart/items", { method: "POST", data: {} });
+  assert.deepEqual(sent, [undefined, "Bearer 1|abc", "Bearer 1|abc"]);
+});
+
+test("un inicio de sesión fallido no guarda ningún token", async (t) => {
+  const { api, session } = await fresh(t, async () =>
+    json({ message: "Credenciales inválidas" }, 422),
   );
-  await api("/cart/items", { method: "POST", data: {} });
-  await api("/auth/logout", { method: "POST", data: {} });
-  await api("/cart/items", { method: "POST", data: {} });
-  assert.deepEqual(sent, ["token-1", "token-2", "token-2", "token-3"]);
-});
-
-test("guardar el perfil renueva el token antes de la siguiente escritura", async (t) => {
-  let tokenNumber = 0;
-  const sent = [];
-  const { api } = await freshApi(t, async (url, options) => {
-    if (url.endsWith("/auth/csrf"))
-      return json({ data: { csrf_token: "profile-token-" + ++tokenNumber } });
-    sent.push(options.headers["X-CSRF-TOKEN"]);
-    return json({ data: { name: "Ana" } });
-  });
-  await api("/auth/profile", { method: "PATCH", data: { name: "Ana" } });
-  await api("/cart/items", { method: "POST", data: {} });
-  assert.deepEqual(sent, ["profile-token-1", "profile-token-2"]);
-});
-
-test("un 419 renueva el token y repite solo la solicitud rechazada antes del controlador", async (t) => {
-  let csrfCalls = 0,
-    writes = 0;
-  const tokens = [];
-  const { api } = await freshApi(t, async (url, options) => {
-    if (url.endsWith("/auth/csrf"))
-      return json({ data: { csrf_token: "csrf-" + ++csrfCalls } });
-    writes++;
-    tokens.push(options.headers["X-CSRF-TOKEN"]);
-    return writes === 1
-      ? json({ message: "CSRF vencido" }, 419)
-      : json({ data: { id: 7 } });
-  });
-  assert.deepEqual(
-    await api("/orders/7/payments", {
-      method: "POST",
-      data: { request_key: "same-key" },
-    }),
-    { id: 7 },
-  );
-  assert.deepEqual(tokens, ["csrf-1", "csrf-2"]);
-  assert.equal(writes, 2);
-});
-
-test("un 419 persistente no provoca un bucle", async (t) => {
-  let writes = 0;
-  const { api } = await freshApi(t, async (url) => {
-    if (url.endsWith("/auth/csrf"))
-      return json({ data: { csrf_token: "token" } });
-    writes++;
-    return json({ message: "CSRF vencido" }, 419);
-  });
   await assert.rejects(
-    api("/cart/items", { method: "POST", data: {} }),
-    (error) => error.status === 419,
+    api("/auth/login", { method: "POST", data: {} }),
+    (error) => error.status === 422,
   );
-  assert.equal(writes, 2);
+  assert.equal(session.getToken(), null);
 });
 
-test("un fallo al consultar CSRF se puede reintentar y no envía la escritura", async (t) => {
-  let csrfCalls = 0,
-    writes = 0;
-  const { api } = await freshApi(t, async (url) => {
-    if (url.endsWith("/auth/csrf")) {
-      csrfCalls++;
-      if (csrfCalls === 1) throw new TypeError("Sin conexión");
-      return json({ data: { csrf_token: "valid" } });
-    }
-    writes++;
+test("cerrar sesión descarta el token", async (t) => {
+  const { api, session } = await fresh(t, async () => json({ data: {} }));
+  session.setToken("1|abc");
+  await api("/auth/logout", { method: "POST" });
+  assert.equal(session.getToken(), null);
+
+  session.setToken("2|def");
+  await api("/platform/logout", { method: "POST" });
+  assert.equal(session.getToken(), null);
+});
+
+test("un 401 descarta el token y avisa del acceso vencido una sola vez por solicitud", async (t) => {
+  let expired = 0;
+  const { api, session } = await fresh(t, async () => json({}, 401));
+  session.setToken("1|abc");
+  window.addEventListener("auth:expired", () => expired++);
+  await assert.rejects(api("/private"), (error) => error.status === 401);
+  assert.equal(session.getToken(), null);
+  assert.equal(expired, 1);
+});
+
+test("un 401 de una consulta silenciosa no avisa pero limpia el token", async (t) => {
+  let expired = 0;
+  const { api, session } = await fresh(t, async () => json({}, 401));
+  session.setToken("1|abc");
+  window.addEventListener("auth:expired", () => expired++);
+  await assert.rejects(api("/auth/me", { notifyUnauthorized: false }));
+  assert.equal(session.getToken(), null);
+  assert.equal(expired, 0);
+});
+
+test("los archivos se envían como FormData sin forzar el tipo de contenido", async (t) => {
+  let headers;
+  const { api } = await fresh(t, async (url, options) => {
+    headers = options.headers;
     return json({ data: {} });
   });
-  await assert.rejects(api("/cart/items", { method: "POST", data: {} }));
-  assert.equal(writes, 0);
-  await api("/cart/items", { method: "POST", data: {} });
-  assert.equal(writes, 1);
+  await api("/platform/businesses", { method: "POST", data: new FormData() });
+  assert.equal(headers["Content-Type"], undefined);
 });
 
-test("una sesión revocada limpia el token y avisa del acceso vencido", async (t) => {
-  let csrfCalls = 0,
-    writes = 0,
-    expired = 0;
-  const { api } = await freshApi(t, async (url) => {
-    if (url.endsWith("/auth/csrf"))
-      return json({ data: { csrf_token: "token-" + ++csrfCalls } });
-    return ++writes === 1 ? json({}, 401) : json({ data: {} });
+test("una respuesta pedida por adelantado se usa una vez y las escrituras la descartan", async (t) => {
+  let calls = 0;
+  const { api, prefetch, session } = await fresh(t, async () => {
+    calls++;
+    return json({ data: { n: calls } });
   });
-  window.addEventListener("auth:expired", () => expired++);
-  await assert.rejects(
-    api("/private", { method: "POST", data: {} }),
-    (error) => error.status === 401,
-  );
-  await api("/next", { method: "POST", data: {} });
-  assert.equal(csrfCalls, 2);
-  assert.equal(expired, 1);
+  session.setToken("1|abc");
+  prefetch("/admin/categories");
+  assert.deepEqual(await api("/admin/categories"), { n: 1 });
+  assert.equal(calls, 1, "el clic reutiliza la solicitud ya hecha");
+  assert.deepEqual(await api("/admin/categories"), { n: 2 }, "solo se usa una vez");
+
+  prefetch("/admin/categories");
+  await api("/admin/categories", { method: "POST", data: { name: "x" } });
+  assert.deepEqual(await api("/admin/categories"), { n: 5 }, "una escritura la invalida");
+});
+
+test("sin sesión no se pide nada por adelantado", async (t) => {
+  let calls = 0;
+  const { prefetch } = await fresh(t, async () => {
+    calls++;
+    return json({});
+  });
+  prefetch("/admin/categories");
+  assert.equal(calls, 0);
 });

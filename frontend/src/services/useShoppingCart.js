@@ -1,5 +1,34 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
+import { clearGuestItems, readGuestItems, writeGuestItems } from "./guestCart";
+
+// Al iniciar sesión, lo que el visitante eligió sin cuenta pasa al carrito real. El servidor valida cada
+// producto (disponibilidad, límites); los que no se puedan agregar se avisan y el resto se conserva.
+async function mergeGuestCart(slug, data) {
+  const pending = readGuestItems(slug);
+  if (!pending.length) return { data, failed: [] };
+  // Se vacía antes de enviar para que dos ejecuciones seguidas (StrictMode) no dupliquen unidades.
+  clearGuestItems(slug);
+  let current = data;
+  const failed = [];
+  for (const [index, item] of pending.entries()) {
+    try {
+      current = await api("/cart/items", {
+        method: "POST",
+        data: { product_id: item.product_id, quantity: item.quantity, revision: current.revision },
+      });
+    } catch (err) {
+      if (err.status === 422 || err.status === 404) {
+        failed.push(item.name);
+        continue;
+      }
+      // Fallo inesperado (red, servidor): lo que falta por pasar se conserva para el próximo intento.
+      writeGuestItems(slug, pending.slice(index));
+      throw err;
+    }
+  }
+  return { data: current, failed };
+}
 
 // El servidor conserva la selección; React solo muestra sus cantidades e importes.
 export default function useShoppingCart(tenant, user, ready) {
@@ -33,7 +62,14 @@ export default function useShoppingCart(tenant, user, ready) {
     setLoading(true);
     setError("");
     api("/cart", { signal: controller.signal })
-      .then((data) => receive(data, owner))
+      .then(async (data) => {
+        const merged = await mergeGuestCart(tenant.slug, data);
+        receive(merged.data, owner);
+        if (merged.failed.length)
+          setError(
+            `Estos productos ya no estaban disponibles y no se agregaron: ${merged.failed.join(", ")}.`,
+          );
+      })
       .catch((err) => {
         if (err.name !== "AbortError")
           setError("No pudimos cargar tu carrito. Intenta nuevamente.");
@@ -42,7 +78,7 @@ export default function useShoppingCart(tenant, user, ready) {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [allowed, ready, owner, receive]);
+  }, [allowed, ready, owner, receive, tenant?.slug]);
   const data = state.owner === owner ? state.data : null;
   async function mutate(path, method, payload) {
     if (busyRef.current)

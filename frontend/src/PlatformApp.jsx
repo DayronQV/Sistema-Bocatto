@@ -1,21 +1,34 @@
 import { useCallback, useEffect, useState } from "react";
 import AppShell from "./components/AppShell";
 import AccountPage from "./pages/AccountPage";
-import AuthPage from "./pages/AuthPage";
-import Home from "./pages/Home";
+import AuthPage, { PLATFORM } from "./pages/AuthPage";
+import BusinessesPage from "./pages/BusinessesPage";
+import DashboardPage from "./pages/DashboardPage";
 import UsersPage from "./pages/UsersPage";
 import CatalogPage from "./pages/CatalogPage";
 import CategoriesPage from "./pages/CategoriesPage";
 import ProductsPage from "./pages/ProductsPage";
 import ProductEditorPage from "./pages/ProductEditorPage";
 import { api } from "./services/api";
-import { loginDestination, requiresAccount } from "./services/navigation";
+import { exchangeHandoff, goToBusiness, takeHandoffCode } from "./services/handoff";
+import {
+  isStorefrontRoute,
+  loginDestination,
+  requiresAccount,
+} from "./services/navigation";
+import { getToken } from "./services/session";
+import useGuestCart from "./services/useGuestCart";
 import useShoppingCart from "./services/useShoppingCart";
 import CartPage from "./pages/CartPage";
 import CheckoutPage from "./pages/CheckoutPage";
 import OrdersPage from "./pages/OrdersPage";
 import PaymentPage from "./pages/PaymentPage";
 import FulfillmentPage from "./pages/FulfillmentPage";
+import DeliveryPage from "./pages/DeliveryPage";
+
+// El código de un solo uso que trae el personal desde el acceso central se lee (y se quita de la dirección)
+// una sola vez, antes de que la aplicación decida qué pantalla mostrar.
+const handoffCode = typeof window === "undefined" ? null : takeHandoffCode();
 
 export default function PlatformApp() {
   const [path, setPath] = useState(
@@ -34,7 +47,10 @@ export default function PlatformApp() {
     import.meta.env.VITE_TENANCY_BASE_DOMAIN || "localhost",
     "127.0.0.1",
   ].includes(window.location.hostname);
-  const cart = useShoppingCart(tenant, user, !loading && !central);
+  const serverCart = useShoppingCart(tenant, user, !loading && !central);
+  // Sin cuenta, el visitante arma su carrito en este navegador; al iniciar sesión pasa al del servidor.
+  const guestCart = useGuestCart(tenant, !loading && !central && !user);
+  const cart = user ? serverCart : guestCart;
   const navigate = useCallback((to, replace = false) => {
     window.history[replace ? "replaceState" : "pushState"]({}, "", to);
     setPath(to);
@@ -57,19 +73,60 @@ export default function PlatformApp() {
   }, [navigate]);
 
   useEffect(() => {
-    if (central) {
-      setLoading(false);
-      return;
-    }
     const controller = new AbortController();
+    async function loadStaff() {
+      let leaving = false;
+      // En la plataforma entra el personal; su negocio se deduce de la cuenta, no de la dirección.
+      document.title = "BOCATTO · Acceso para negocios";
+      try {
+        // Primero se averigua si hay sesión y de qué tipo, para no provocar errores 401 al visitante.
+        const { scope } = await api("/auth/scope", { signal: controller.signal });
+        if (scope === "platform") {
+          setUser(await api("/platform/me", { signal: controller.signal }));
+          setTenant(PLATFORM);
+          document.title = "BOCATTO · Plataforma";
+          return;
+        }
+        if (scope !== "business") return;
+        const staff = await api("/auth/me", {
+          signal: controller.signal,
+          notifyUnauthorized: false,
+        });
+        // El personal trabaja en la dirección de su negocio; si no se puede ir, sigue aquí.
+        if (await goToBusiness(staff.role, { signal: controller.signal })) {
+          leaving = true;
+          return;
+        }
+        const business = await api("/auth/business", { signal: controller.signal });
+        setUser(staff);
+        setTenant(business);
+        document.title = `${business.name} · Panel`;
+      } catch (err) {
+        if (err.name !== "AbortError" && err.status !== 401)
+          setError(
+            "No pudimos conectar con la plataforma. Recarga la página para intentarlo de nuevo.",
+          );
+      } finally {
+        if (!leaving && !controller.signal.aborted) setLoading(false);
+      }
+    }
+    if (central) {
+      loadStaff();
+      return () => controller.abort();
+    }
     async function load() {
       try {
+        // El personal llega desde el acceso central con un código de un solo uso: se cambia por su sesión.
+        if (handoffCode) await exchangeHandoff(handoffCode);
+        if (controller.signal.aborted) return;
         const business = await api("/tenant", { signal: controller.signal });
         setTenant(business);
-        document.title = `${business.name} · Mi cuenta`;
+        document.title = `${business.name} · Menú y pedidos`;
         try {
-          // Una visita sin sesión debe poder abrir también el registro directamente.
-          setUser(
+          // Una visita sin sesión debe poder abrir también el registro directamente; sin token no hay
+          // nada que preguntar (se evita una llamada que solo respondería 401).
+          if (getToken())
+            setUser(
             await api("/auth/me", {
               signal: controller.signal,
               notifyUnauthorized: false,
@@ -95,9 +152,19 @@ export default function PlatformApp() {
 
   useEffect(() => {
     if (loading || !tenant) return;
+    // El superadministrador solo tiene la gestión de negocios.
+    if (user?.role === "superadmin") {
+      if (route !== "/plataforma/negocios")
+        navigate("/plataforma/negocios", true);
+      return;
+    }
+    if (user && route.startsWith("/plataforma"))
+      navigate(loginDestination(user.role), true);
     if (
       !user &&
-      requiresAccount(route)
+      (central
+        ? !["/login", "/registro"].includes(route)
+        : requiresAccount(route))
     )
       navigate("/login?continuar=" + encodeURIComponent(route), true);
     if (user && ["/login", "/registro"].includes(route))
@@ -115,13 +182,20 @@ export default function PlatformApp() {
       (route === "/pedidos" || /^\/pedidos\/\d+$/.test(route))
     )
       navigate(loginDestination(user.role), true);
-    if (user && user.role === "dispatcher" && ["/", "/catalogo"].includes(route))
-      navigate("/pedidos", true);
-    if (user && user.role !== "admin" && route.startsWith("/admin/"))
+    // Las entregas son exclusivas del repartidor.
+    if (
+      user &&
+      user.role !== "delivery" &&
+      (route === "/entregas" || /^\/entregas\/\d+$/.test(route))
+    )
       navigate(loginDestination(user.role), true);
-  }, [loading, tenant, user, route, navigate, returnTo]);
+    // En el dominio central no hay menú de clientes: la raíz lleva al panel de cada cuenta.
+    if (user && central && route === "/")
+      navigate(loginDestination(user.role), true);
+    if (user && user.role !== "admin" && (route === "/admin" || route.startsWith("/admin/")))
+      navigate(loginDestination(user.role), true);
+  }, [loading, tenant, user, route, navigate, returnTo, central]);
 
-  if (central) return <Home />;
   if (loading)
     return (
       <main className="status-screen">
@@ -142,16 +216,37 @@ export default function PlatformApp() {
         </button>
       </main>
     );
+  // Sin cuenta se puede ver el menú y armar el carrito; comprar exige iniciar sesión (formulario aparte).
+  if (!user && !central && isStorefrontRoute(route)) {
+    const shared = { tenant, user, navigate, cart };
+    return route === "/carrito" ? <CartPage {...shared} /> : <CatalogPage {...shared} />;
+  }
   if (!user)
     return (
       <AuthPage
         key={route}
         tenant={tenant}
-        register={route === "/registro"}
+        central={central}
+        register={!central && route === "/registro"}
         navigate={navigate}
-        onAuthenticated={setUser}
+        onAuthenticated={(account, business) => {
+          setUser(account);
+          if (business) setTenant(business);
+        }}
         returnTo={returnTo}
       />
+    );
+  if (user.role === "superadmin")
+    return (
+      <AppShell
+        tenant={tenant}
+        user={user}
+        path={route}
+        navigate={navigate}
+        onLogout={() => setUser(null)}
+      >
+        {route === "/plataforma/negocios" && <BusinessesPage />}
+      </AppShell>
     );
   // El cliente conserva su menú mientras cambia el contenido de cada opción.
   if (user?.role === "customer") {
@@ -185,9 +280,11 @@ export default function PlatformApp() {
       </AppShell>
     );
   }
-  if (user?.role !== "admin" && ["/", "/catalogo"].includes(route))
+  // La dirección del negocio (/) es la del cliente: muestra el menú aunque haya una sesión del personal abierta,
+  // con un acceso para volver a su panel.
+  if (!central && ["/", "/catalogo"].includes(route))
     return <CatalogPage {...{ tenant, user, navigate, cart }} />;
-  if (route === "/carrito")
+  if (!central && route === "/carrito")
     return <CartPage {...{ tenant, user, navigate, cart }} />;
   return (
     <AppShell
@@ -197,11 +294,19 @@ export default function PlatformApp() {
       navigate={navigate}
       onLogout={() => setUser(null)}
       cart={cart}
-      empty={user.role === "admin" && ["/", "/admin", "/catalogo"].includes(route)}
+      storefront={!central}
     >
-      {(route === "/admin/pedidos" ||
-        /^\/admin\/pedidos\/\d+$/.test(route)) &&
-      user.role === "admin" ? (
+      {(route === "/entregas" || /^\/entregas\/\d+$/.test(route)) &&
+      user.role === "delivery" ? (
+        <DeliveryPage
+          key={route}
+          navigate={navigate}
+          orderId={route.match(/^\/entregas\/(\d+)$/)?.[1]}
+          basePath="/entregas"
+        />
+      ) : (route === "/admin/pedidos" ||
+          /^\/admin\/pedidos\/\d+$/.test(route)) &&
+        user.role === "admin" ? (
         <FulfillmentPage
           key={route}
           tenant={tenant}
@@ -220,6 +325,8 @@ export default function PlatformApp() {
           orderId={route.match(/^\/pedidos\/(\d+)$/)?.[1]}
           basePath="/pedidos"
         />
+      ) : route === "/admin" && user.role === "admin" ? (
+        <DashboardPage tenant={tenant} navigate={navigate} />
       ) : route === "/admin/usuarios" && user.role === "admin" ? (
         <UsersPage currentUser={user} />
       ) : route === "/admin/productos" && user.role === "admin" ? (
