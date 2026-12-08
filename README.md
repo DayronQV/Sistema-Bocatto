@@ -345,9 +345,9 @@ no puede pagarse en el simulador.
 | `GET /cart` | Cliente activo del negocio |
 | `POST /cart/items`, `PATCH/DELETE /cart/items/{product}` | Carrito propio, con revisión |
 | `POST /cart/reopen` | Cliente: abre edición del pendiente actual |
-| `GET /orders`, `GET /orders/{order}` | Cliente: solo sus pedidos |
-| `GET /orders/{order}/invoice` | Cliente: PDF del comprobante de su pedido pagado |
-| `POST /orders` | Cliente: registra pendiente, con límite de intentos |
+| `GET /pedidos`, `GET /pedidos/{order}` | Cliente: solo sus pedidos |
+| `GET /pedidos/{order}/comprobante` | Cliente: PDF del comprobante de su pedido pagado |
+| `POST /pedidos` | Cliente: registra pendiente, con límite de intentos |
 
 Las cuatro migraciones de compras se aplican con el mismo `php artisan migrate`.
 No se crean pedidos ni clientes de ejemplo mediante seeders. Las pruebas PostgreSQL
@@ -387,8 +387,8 @@ corresponden a F07. No hay cancelaciones de pagados ni devoluciones.
 
 | Método y ruta bajo `/api` | Acceso |
 | --- | --- |
-| `GET /payment-cards` | Cliente activo: referencias enmascaradas y saldo del negocio |
-| `POST /orders/{order}/payments` | Cliente propietario, UUID de intento y límite de solicitudes |
+| `GET /tarjetas-pago` | Cliente activo: referencias enmascaradas y saldo del negocio |
+| `POST /pedidos/{order}/pagos` | Cliente propietario, UUID de intento y límite de solicitudes |
 
 Las tarjetas de práctica ya no se precargan: se crean por negocio cuando hagan falta.
 
@@ -441,10 +441,13 @@ abrir su pedido en `/pedidos/{id}`. El administrador crea cuentas de despachador
 
 | Método y ruta bajo `/api` | Acceso |
 | --- | --- |
-| `GET /fulfillment/orders` | Administrador o despachador: pedidos del negocio con filtro, búsqueda y resumen |
-| `GET /fulfillment/orders/{order}` | Administrador o despachador: detalle de un pedido del negocio |
-| `GET /fulfillment/orders/{order}/invoice` | Administrador o despachador: PDF del comprobante de un pedido pagado |
-| `POST /fulfillment/orders/{order}/status` | Administrador o despachador: avanza un paso, con límite de solicitudes |
+| `GET /despacho/pedidos` | Administrador o despachador: pedidos del negocio con filtro, búsqueda y resumen |
+| `GET /despacho/pedidos/{order}` | Administrador o despachador: detalle de un pedido del negocio |
+| `GET /despacho/pedidos/{order}/comprobante` | Administrador o despachador: PDF del comprobante de un pedido pagado |
+| `PUT /despacho/pedidos/{order}/estado` | Administrador o despachador: avanza un paso (a «En camino» con repartidor), con límite de solicitudes |
+| `GET /despacho/repartidores` | Administrador o despachador: repartidores activos para asignar |
+| `GET /reparto/pedidos`, `GET /reparto/pedidos/{order}` | Repartidor: solo los pedidos asignados a su cuenta |
+| `PUT /reparto/pedidos/{order}/estado` | Repartidor asignado: confirma la entrega («Entregado») |
 
 Las transiciones se limitan a 60 solicitudes por minuto y cuenta. El servidor comprueba
 negocio, rol y estado antes de cada cambio; ocultar botones en React no sustituye esos

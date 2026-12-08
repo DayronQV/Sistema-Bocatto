@@ -41,13 +41,15 @@ Route::middleware([])->group(function (): void {
             Route::post('/cart/items', [CartController::class, 'store'])->name('api.cart.items.store');
             Route::patch('/cart/items/{product}', [CartController::class, 'update'])->whereNumber('product')->name('api.cart.items.update');
             Route::delete('/cart/items/{product}', [CartController::class, 'destroy'])->whereNumber('product')->name('api.cart.items.destroy');
-            Route::get('/payment-cards', [PaymentController::class, 'cards'])->name('api.payments.cards');
-            Route::post('/orders/{order}/payments', [PaymentController::class, 'store'])->whereNumber('order')->middleware('throttle:payments')->name('api.payments.store');
+            Route::get('/tarjetas-pago', [PaymentController::class, 'cards'])->name('api.payments.cards');
+            Route::post('/pedidos/{order}/pagos', [PaymentController::class, 'store'])->whereNumber('order')->middleware('throttle:payments')->name('api.payments.store');
             Route::post('/cart/reopen', [CartController::class, 'reopen'])->name('api.cart.reopen');
-            Route::get('/orders', [OrderController::class, 'index'])->name('api.orders.index');
-            Route::get('/orders/{order}', [OrderController::class, 'show'])->whereNumber('order')->name('api.orders.show');
-            Route::get('/orders/{order}/invoice', [OrderController::class, 'invoice'])->whereNumber('order')->name('api.orders.invoice');
-            Route::post('/orders', [OrderController::class, 'store'])->middleware('throttle:account-sensitive')->name('api.orders.store');
+            // Recurso «pedidos»: listar, ver detalle y crear (el cliente no modifica ni borra pedidos).
+            Route::apiResource('pedidos', OrderController::class)->only(['index', 'show'])
+                ->parameters(['pedidos' => 'order'])->where(['order' => '[0-9]+'])->names('api.orders');
+            Route::apiResource('pedidos', OrderController::class)->only('store')
+                ->middleware('throttle:account-sensitive')->names('api.orders');
+            Route::get('/pedidos/{order}/comprobante', [OrderController::class, 'invoice'])->whereNumber('order')->name('api.orders.invoice');
         });
         Route::get('/auth/me', [AuthController::class, 'me'])->name('api.auth.me');
         Route::patch('/auth/profile', [AuthController::class, 'updateProfile'])

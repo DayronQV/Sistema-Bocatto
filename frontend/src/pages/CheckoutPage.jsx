@@ -46,7 +46,7 @@ export default function CheckoutPage({ tenant, user, navigate, cart }) {
   useEffect(() => {
     if (!pendingId) return;
     const controller = new AbortController();
-    api(`/orders/${pendingId}`, { signal: controller.signal })
+    api(`/pedidos/${pendingId}`, { signal: controller.signal })
       .then((order) =>
         setValues((current) =>
           Object.fromEntries(
@@ -84,7 +84,7 @@ export default function CheckoutPage({ tenant, user, navigate, cart }) {
       cart_fingerprint: cart.data.fingerprint,
     };
     try {
-      const order = await api("/orders", { method: "POST", data });
+      const order = await api("/pedidos", { method: "POST", data });
       await cart.refresh().catch(() => {});
       navigate(`/pedidos/${order.id}/pagar`);
     } catch (err) {

@@ -92,7 +92,7 @@ export default function FulfillmentPage({ tenant, user, navigate, orderId, baseP
     const params = new URLSearchParams({ page: String(page) });
     if (status) params.set("status", status);
     if (term) params.set("search", term);
-    api(`/fulfillment/orders?${params.toString()}`, {
+    api(`/despacho/pedidos?${params.toString()}`, {
       signal: controller.signal,
       raw: true,
     })
@@ -116,7 +116,7 @@ export default function FulfillmentPage({ tenant, user, navigate, orderId, baseP
     const controller = new AbortController();
     setLoading(true);
     setError("");
-    api(`/fulfillment/orders/${orderId}`, { signal: controller.signal })
+    api(`/despacho/pedidos/${orderId}`, { signal: controller.signal })
       .then(setOrder)
       .catch((err) => {
         if (err.name !== "AbortError")
@@ -136,7 +136,7 @@ export default function FulfillmentPage({ tenant, user, navigate, orderId, baseP
   useEffect(() => {
     if (!order || order.next_status !== "on_way") return;
     const controller = new AbortController();
-    api("/fulfillment/couriers", { signal: controller.signal, raw: true })
+    api("/despacho/repartidores", { signal: controller.signal, raw: true })
       .then((result) => setCouriers(result.data))
       .catch(() => {});
     return () => controller.abort();
@@ -154,8 +154,8 @@ export default function FulfillmentPage({ tenant, user, navigate, orderId, baseP
     setCourierError("");
     try {
       setOrder(
-        await api(`/fulfillment/orders/${order.id}/status`, {
-          method: "POST",
+        await api(`/despacho/pedidos/${order.id}/estado`, {
+          method: "PUT",
           data: {
             to_status: order.next_status,
             ...(sendingToWay ? { delivery_id: Number(courierId) } : {}),
@@ -238,7 +238,7 @@ export default function FulfillmentPage({ tenant, user, navigate, orderId, baseP
             <p>Registrado el {formatDate(order.created_at)}</p>
           </div>
           <div className="detail-heading-actions">
-            <InvoiceButton path={`/fulfillment/orders/${order.id}/invoice`} orderId={order.id} />
+            <InvoiceButton path={`/despacho/pedidos/${order.id}/comprobante`} orderId={order.id} />
             <button className="button button-quiet" onClick={() => navigate(basePath)}>
               <Icon name="arrow" size={18} /> Volver a pedidos
             </button>

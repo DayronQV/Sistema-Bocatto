@@ -42,7 +42,7 @@ class FulfillmentTest extends TenantTestCase
         $this->loginAs($this->cookies, $this->customer)->assertOk();
         $this->requestTo($this->cookies, $this->business, 'GET', '/api/cart');
         $this->orderId = $this->placePendingOrder();
-        $this->requestTo($this->cookies, $this->business, 'POST', '/api/orders/'.$this->orderId.'/payments', [
+        $this->requestTo($this->cookies, $this->business, 'POST', '/api/pedidos/'.$this->orderId.'/pagos', [
             'request_key' => Str::uuid()->toString(), 'card_number' => '9000000000000001',
             'holder_name' => 'CLIENTE DE PRUEBA', 'expiry' => '12/35', 'cvv' => '123',
         ])->assertCreated()->assertJsonPath('data.order.fulfillment_status', 'preparing');
@@ -51,7 +51,7 @@ class FulfillmentTest extends TenantTestCase
 
     public function test_staff_sees_paid_orders_and_dispatcher_sees_billing_data_only_in_the_detail(): void
     {
-        $this->requestTo($this->staff, $this->business, 'GET', '/api/fulfillment/orders')
+        $this->requestTo($this->staff, $this->business, 'GET', '/api/despacho/pedidos')
             ->assertOk()->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $this->orderId)
             ->assertJsonPath('data.0.fulfillment_status', 'preparing')
@@ -64,7 +64,7 @@ class FulfillmentTest extends TenantTestCase
             ->assertJsonMissingPath('data.0.document_number')
             ->assertJsonMissingPath('data.0.billing_email');
 
-        $this->requestTo($this->staff, $this->business, 'GET', '/api/fulfillment/orders/'.$this->orderId)
+        $this->requestTo($this->staff, $this->business, 'GET', '/api/despacho/pedidos/'.$this->orderId)
             ->assertOk()->assertJsonPath('data.delivery_address', 'Calle de prueba 123')
             ->assertJsonCount(1, 'data.items')
             ->assertJsonPath('data.document_number', '0102030405')
@@ -72,7 +72,7 @@ class FulfillmentTest extends TenantTestCase
 
         $admin = [];
         $this->loginAs($admin, $this->administrator)->assertOk();
-        $this->requestTo($admin, $this->business, 'GET', '/api/fulfillment/orders/'.$this->orderId)
+        $this->requestTo($admin, $this->business, 'GET', '/api/despacho/pedidos/'.$this->orderId)
             ->assertOk()->assertJsonPath('data.document_number', '0102030405')
             ->assertJsonPath('data.billing_email', 'cliente@example.com');
     }
@@ -106,10 +106,10 @@ class FulfillmentTest extends TenantTestCase
 
     public function test_sending_to_on_way_requires_an_active_courier_of_the_business(): void
     {
-        $this->requestTo($this->staff, $this->business, 'POST', '/api/fulfillment/orders/'.$this->orderId.'/status', ['to_status' => 'on_way'])
+        $this->requestTo($this->staff, $this->business, 'PUT', '/api/despacho/pedidos/'.$this->orderId.'/estado', ['to_status' => 'on_way'])
             ->assertUnprocessable()->assertJsonValidationErrors(['delivery_id']);
 
-        $this->requestTo($this->staff, $this->business, 'POST', '/api/fulfillment/orders/'.$this->orderId.'/status', ['to_status' => 'on_way', 'delivery_id' => 999999])
+        $this->requestTo($this->staff, $this->business, 'PUT', '/api/despacho/pedidos/'.$this->orderId.'/estado', ['to_status' => 'on_way', 'delivery_id' => 999999])
             ->assertUnprocessable()->assertJsonValidationErrors(['delivery_id']);
 
         $this->assertDatabaseHas('orders', ['id' => $this->orderId, 'fulfillment_status' => 'preparing', 'delivery_id' => null]);
@@ -129,10 +129,10 @@ class FulfillmentTest extends TenantTestCase
     {
         $pending = $this->placePendingOrder();
 
-        $this->requestTo($this->staff, $this->business, 'GET', '/api/fulfillment/orders')
+        $this->requestTo($this->staff, $this->business, 'GET', '/api/despacho/pedidos')
             ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $this->orderId)->assertJsonPath('stats.total', 1);
-        $this->requestTo($this->staff, $this->business, 'GET', '/api/fulfillment/orders/'.$pending)->assertNotFound();
-        $this->requestTo($this->staff, $this->business, 'POST', '/api/fulfillment/orders/'.$pending.'/status', ['to_status' => 'on_way'])->assertNotFound();
+        $this->requestTo($this->staff, $this->business, 'GET', '/api/despacho/pedidos/'.$pending)->assertNotFound();
+        $this->requestTo($this->staff, $this->business, 'PUT', '/api/despacho/pedidos/'.$pending.'/estado', ['to_status' => 'on_way'])->assertNotFound();
     }
 
     public function test_the_list_shows_preparing_first_then_on_way_and_delivered_last(): void
@@ -145,38 +145,38 @@ class FulfillmentTest extends TenantTestCase
         DB::table('orders')->where('id', $onWay)->update(['fulfillment_status' => 'on_way', 'delivery_id' => $this->courier->id]);
 
         // Primero lo que falta atender (lo más reciente arriba), luego lo que va en camino y al final lo entregado.
-        $this->requestTo($this->staff, $this->business, 'GET', '/api/fulfillment/orders')->assertOk()
+        $this->requestTo($this->staff, $this->business, 'GET', '/api/despacho/pedidos')->assertOk()
             ->assertJsonPath('data.*.id', [$preparing, $this->orderId, $onWay, $delivered]);
 
         // Con el orden por prioridad, la paginación no mezcla los grupos.
-        $this->requestTo($this->staff, $this->business, 'GET', '/api/fulfillment/orders?per_page=2&page=2')->assertOk()
+        $this->requestTo($this->staff, $this->business, 'GET', '/api/despacho/pedidos?per_page=2&page=2')->assertOk()
             ->assertJsonPath('data.*.id', [$onWay, $delivered]);
     }
 
     public function test_search_filters_orders_by_number_or_customer(): void
     {
-        $this->requestTo($this->staff, $this->business, 'GET', '/api/fulfillment/orders?search='.$this->orderId)
+        $this->requestTo($this->staff, $this->business, 'GET', '/api/despacho/pedidos?search='.$this->orderId)
             ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $this->orderId);
-        $this->requestTo($this->staff, $this->business, 'GET', '/api/fulfillment/orders?search=Cliente')
+        $this->requestTo($this->staff, $this->business, 'GET', '/api/despacho/pedidos?search=Cliente')
             ->assertOk()->assertJsonCount(1, 'data');
-        $this->requestTo($this->staff, $this->business, 'GET', '/api/fulfillment/orders?search=Inexistente')
+        $this->requestTo($this->staff, $this->business, 'GET', '/api/despacho/pedidos?search=Inexistente')
             ->assertOk()->assertJsonCount(0, 'data');
     }
 
     public function test_customers_other_tenants_and_guests_cannot_reach_fulfillment(): void
     {
-        $this->requestTo($this->cookies, $this->business, 'GET', '/api/fulfillment/orders')->assertForbidden();
-        $this->requestTo($this->cookies, $this->business, 'POST', '/api/fulfillment/orders/'.$this->orderId.'/status', ['to_status' => 'on_way'])->assertForbidden();
+        $this->requestTo($this->cookies, $this->business, 'GET', '/api/despacho/pedidos')->assertForbidden();
+        $this->requestTo($this->cookies, $this->business, 'PUT', '/api/despacho/pedidos/'.$this->orderId.'/estado', ['to_status' => 'on_way'])->assertForbidden();
 
         $foreignDispatcher = $this->createAccount($this->other, ['role' => 'dispatcher', 'email' => 'despacho@example.com']);
         $foreign = [];
         $this->loginAs($foreign, $foreignDispatcher)->assertOk();
-        $this->requestTo($foreign, $this->other, 'GET', '/api/fulfillment/orders')->assertOk()->assertJsonCount(0, 'data');
-        $this->requestTo($foreign, $this->other, 'GET', '/api/fulfillment/orders/'.$this->orderId)->assertNotFound();
-        $this->requestTo($foreign, $this->other, 'POST', '/api/fulfillment/orders/'.$this->orderId.'/status', ['to_status' => 'on_way'])->assertNotFound();
+        $this->requestTo($foreign, $this->other, 'GET', '/api/despacho/pedidos')->assertOk()->assertJsonCount(0, 'data');
+        $this->requestTo($foreign, $this->other, 'GET', '/api/despacho/pedidos/'.$this->orderId)->assertNotFound();
+        $this->requestTo($foreign, $this->other, 'PUT', '/api/despacho/pedidos/'.$this->orderId.'/estado', ['to_status' => 'on_way'])->assertNotFound();
 
         $guest = [];
-        $this->requestTo($guest, $this->business, 'GET', '/api/fulfillment/orders')->assertUnauthorized();
+        $this->requestTo($guest, $this->business, 'GET', '/api/despacho/pedidos')->assertUnauthorized();
         $this->assertDatabaseCount('order_status_history', 1);
     }
 
@@ -184,7 +184,7 @@ class FulfillmentTest extends TenantTestCase
     {
         $this->advance('on_way')->assertOk();
 
-        $this->requestTo($this->cookies, $this->business, 'GET', '/api/orders/'.$this->orderId)
+        $this->requestTo($this->cookies, $this->business, 'GET', '/api/pedidos/'.$this->orderId)
             ->assertOk()->assertJsonPath('data.fulfillment_status', 'on_way')
             ->assertJsonCount(2, 'data.status_history')
             ->assertJsonPath('data.status_history.0.status', 'preparing')
@@ -216,14 +216,14 @@ class FulfillmentTest extends TenantTestCase
             $payload['delivery_id'] = $this->courier->id;
         }
 
-        return $this->requestTo($this->staff, $this->business, 'POST', '/api/fulfillment/orders/'.$this->orderId.'/status', array_replace($payload, $overrides));
+        return $this->requestTo($this->staff, $this->business, 'PUT', '/api/despacho/pedidos/'.$this->orderId.'/estado', array_replace($payload, $overrides));
     }
 
     /** Registra y paga otro pedido del cliente de prueba; queda «En preparación». */
     private function placePaidOrder(): int
     {
         $orderId = $this->placePendingOrder();
-        $this->requestTo($this->cookies, $this->business, 'POST', '/api/orders/'.$orderId.'/payments', [
+        $this->requestTo($this->cookies, $this->business, 'POST', '/api/pedidos/'.$orderId.'/pagos', [
             'request_key' => Str::uuid()->toString(), 'card_number' => '9000000000000001',
             'holder_name' => 'CLIENTE DE PRUEBA', 'expiry' => '12/35', 'cvv' => '123',
         ])->assertCreated()->assertJsonPath('data.order.fulfillment_status', 'preparing');
@@ -239,7 +239,7 @@ class FulfillmentTest extends TenantTestCase
             'product_id' => $this->product->id, 'quantity' => 2,
         ])->assertOk()->json('data');
 
-        return $this->requestTo($this->cookies, $this->business, 'POST', '/api/orders', [
+        return $this->requestTo($this->cookies, $this->business, 'POST', '/api/pedidos', [
             'checkout_key' => Str::uuid()->toString(), 'cart_revision' => $cart['revision'], 'cart_fingerprint' => $cart['fingerprint'],
             'billing_name' => 'Cliente de prueba', 'billing_email' => 'cliente@example.com', 'document_number' => '0102030405',
             'delivery_phone' => '0991234567', 'delivery_address' => 'Calle de prueba 123', 'delivery_reference' => 'Casa ficticia',

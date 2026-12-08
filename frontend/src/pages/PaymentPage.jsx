@@ -36,8 +36,8 @@ export default function PaymentPage({ tenant, user, navigate, cart, orderId }) {
   useEffect(() => {
     const controller = new AbortController();
     Promise.all([
-      api("/orders/" + orderId, { signal: controller.signal }),
-      api("/payment-cards", { signal: controller.signal }),
+      api("/pedidos/" + orderId, { signal: controller.signal }),
+      api("/tarjetas-pago", { signal: controller.signal }),
     ])
       .then(([result, fixtures]) => {
         setOrder(result);
@@ -79,7 +79,7 @@ export default function PaymentPage({ tenant, user, navigate, cart, orderId }) {
     setError("");
     setErrors({});
     try {
-      const result = await api("/orders/" + orderId + "/payments", {
+      const result = await api("/pedidos/" + orderId + "/pagos", {
         method: "POST",
         data: { ...values, request_key: key.current },
       });
@@ -104,7 +104,7 @@ export default function PaymentPage({ tenant, user, navigate, cart, orderId }) {
             : "No pudimos confirmar el resultado. Reintenta sin cambiar los datos; no se duplicará el cobro.",
       );
       if (err.status === 409) {
-        const fresh = await api("/orders/" + orderId).catch(() => null);
+        const fresh = await api("/pedidos/" + orderId).catch(() => null);
         if (fresh) setOrder(fresh);
       }
     } finally {

@@ -13,7 +13,7 @@ const PREFETCH = {
     "/admin/products?sort=recent&page=1",
   ],
   "/admin/categorias": ["/admin/categories"],
-  "/admin/pedidos": ["/fulfillment/orders?page=1"],
+  "/admin/pedidos": ["/despacho/pedidos?page=1"],
   "/catalogo": ["/catalog/categories", "/catalog/products?sort=name&page=1"],
 };
 
@@ -113,7 +113,7 @@ export default function AppShell({
   function warm(to) {
     const paths =
       to === "/pedidos"
-        ? [user.role === "customer" ? "/orders?page=1" : "/fulfillment/orders?page=1"]
+        ? [user.role === "customer" ? "/pedidos?page=1" : "/despacho/pedidos?page=1"]
         : PREFETCH[to];
     paths?.forEach(prefetch);
   }

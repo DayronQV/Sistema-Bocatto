@@ -49,12 +49,12 @@ class DeliveryTest extends TenantTestCase
     public function test_courier_lists_only_assigned_paid_orders_without_fiscal_data(): void
     {
         // Sin asignación el repartidor no ve el pedido.
-        $this->requestTo($this->rider, $this->business, 'GET', '/api/delivery/orders')
+        $this->requestTo($this->rider, $this->business, 'GET', '/api/reparto/pedidos')
             ->assertOk()->assertJsonCount(0, 'data')->assertJsonPath('stats.total', 0);
 
         $this->assignToCourier();
 
-        $this->requestTo($this->rider, $this->business, 'GET', '/api/delivery/orders')
+        $this->requestTo($this->rider, $this->business, 'GET', '/api/reparto/pedidos')
             ->assertOk()->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $this->orderId)
             ->assertJsonPath('data.0.fulfillment_status', 'on_way')
@@ -77,7 +77,7 @@ class DeliveryTest extends TenantTestCase
         DB::table('orders')->where('id', $third)->update(['fulfillment_status' => 'on_way', 'delivery_id' => $this->courier->id]);
 
         // El pedido entregado va al final aunque sea el más antiguo; lo que sigue en camino, más reciente primero.
-        $this->requestTo($this->rider, $this->business, 'GET', '/api/delivery/orders')->assertOk()
+        $this->requestTo($this->rider, $this->business, 'GET', '/api/reparto/pedidos')->assertOk()
             ->assertJsonPath('data.*.id', [$third, $second, $this->orderId])
             ->assertJsonPath('data.2.fulfillment_status', 'delivered');
     }
@@ -86,7 +86,7 @@ class DeliveryTest extends TenantTestCase
     {
         $this->assignToCourier();
 
-        $this->requestTo($this->rider, $this->business, 'GET', '/api/delivery/orders/'.$this->orderId)
+        $this->requestTo($this->rider, $this->business, 'GET', '/api/reparto/pedidos/'.$this->orderId)
             ->assertOk()
             ->assertJsonPath('data.delivery_phone', '0991234567')
             ->assertJsonPath('data.delivery_address', 'Calle de prueba 123')
@@ -131,8 +131,8 @@ class DeliveryTest extends TenantTestCase
         $other = $this->createAccount($this->business, ['role' => 'delivery', 'email' => 'otro-repartidor@example.com']);
         $this->assignToCourier($other);
 
-        $this->requestTo($this->rider, $this->business, 'GET', '/api/delivery/orders')->assertOk()->assertJsonCount(0, 'data');
-        $this->requestTo($this->rider, $this->business, 'GET', '/api/delivery/orders/'.$this->orderId)->assertForbidden();
+        $this->requestTo($this->rider, $this->business, 'GET', '/api/reparto/pedidos')->assertOk()->assertJsonCount(0, 'data');
+        $this->requestTo($this->rider, $this->business, 'GET', '/api/reparto/pedidos/'.$this->orderId)->assertForbidden();
         $this->deliver()->assertForbidden();
         $this->assertDatabaseHas('orders', ['id' => $this->orderId, 'fulfillment_status' => 'on_way']);
     }
@@ -142,7 +142,7 @@ class DeliveryTest extends TenantTestCase
         $this->assignToCourier();
         $this->deliver()->assertOk();
 
-        $this->requestTo($this->client, $this->business, 'GET', '/api/orders/'.$this->orderId)
+        $this->requestTo($this->client, $this->business, 'GET', '/api/pedidos/'.$this->orderId)
             ->assertOk()->assertJsonPath('data.fulfillment_status', 'delivered')
             ->assertJsonCount(3, 'data.status_history')
             ->assertJsonPath('data.status_history.2.status', 'delivered');
@@ -153,32 +153,32 @@ class DeliveryTest extends TenantTestCase
         $this->assignToCourier();
 
         // El despachador gestiona la atención, no las entregas.
-        $this->requestTo($this->staff, $this->business, 'GET', '/api/delivery/orders')->assertForbidden();
-        $this->requestTo($this->client, $this->business, 'GET', '/api/delivery/orders')->assertForbidden();
+        $this->requestTo($this->staff, $this->business, 'GET', '/api/reparto/pedidos')->assertForbidden();
+        $this->requestTo($this->client, $this->business, 'GET', '/api/reparto/pedidos')->assertForbidden();
 
         $foreignCourier = $this->createAccount($this->other, ['role' => 'delivery', 'email' => 'repartidor@example.com']);
         $foreign = [];
         $this->loginAs($foreign, $foreignCourier)->assertOk();
-        $this->requestTo($foreign, $this->other, 'GET', '/api/delivery/orders')->assertOk()->assertJsonCount(0, 'data');
-        $this->requestTo($foreign, $this->other, 'GET', '/api/delivery/orders/'.$this->orderId)->assertNotFound();
-        $this->requestTo($foreign, $this->other, 'POST', '/api/delivery/orders/'.$this->orderId.'/delivered')->assertNotFound();
+        $this->requestTo($foreign, $this->other, 'GET', '/api/reparto/pedidos')->assertOk()->assertJsonCount(0, 'data');
+        $this->requestTo($foreign, $this->other, 'GET', '/api/reparto/pedidos/'.$this->orderId)->assertNotFound();
+        $this->requestTo($foreign, $this->other, 'PUT', '/api/reparto/pedidos/'.$this->orderId.'/estado')->assertNotFound();
 
         $guest = [];
-        $this->requestTo($guest, $this->business, 'GET', '/api/delivery/orders')->assertUnauthorized();
+        $this->requestTo($guest, $this->business, 'GET', '/api/reparto/pedidos')->assertUnauthorized();
     }
 
     /** Mueve el pedido a «En camino» asignándolo a un repartidor del negocio. */
     private function assignToCourier(?User $courier = null): void
     {
         $courier ??= $this->courier;
-        $this->requestTo($this->staff, $this->business, 'POST', '/api/fulfillment/orders/'.$this->orderId.'/status', [
+        $this->requestTo($this->staff, $this->business, 'PUT', '/api/despacho/pedidos/'.$this->orderId.'/estado', [
             'to_status' => 'on_way', 'delivery_id' => $courier->id,
         ])->assertOk();
     }
 
     private function deliver(): TestResponse
     {
-        return $this->requestTo($this->rider, $this->business, 'POST', '/api/delivery/orders/'.$this->orderId.'/delivered');
+        return $this->requestTo($this->rider, $this->business, 'PUT', '/api/reparto/pedidos/'.$this->orderId.'/estado');
     }
 
     /** Registra y paga un pedido para el cliente de prueba, con ubicación de entrega. */
@@ -189,14 +189,14 @@ class DeliveryTest extends TenantTestCase
             'product_id' => $this->product->id, 'quantity' => 2,
         ])->assertOk()->json('data');
 
-        $orderId = $this->requestTo($this->client, $this->business, 'POST', '/api/orders', [
+        $orderId = $this->requestTo($this->client, $this->business, 'POST', '/api/pedidos', [
             'checkout_key' => Str::uuid()->toString(), 'cart_revision' => $cart['revision'], 'cart_fingerprint' => $cart['fingerprint'],
             'billing_name' => 'Cliente de prueba', 'billing_email' => 'cliente@example.com', 'document_number' => '0102030405',
             'delivery_phone' => '0991234567', 'delivery_address' => 'Calle de prueba 123', 'delivery_reference' => 'Casa ficticia',
             'delivery_lat' => -2.17, 'delivery_lng' => -79.92,
         ])->assertCreated()->json('data.id');
 
-        $this->requestTo($this->client, $this->business, 'POST', '/api/orders/'.$orderId.'/payments', [
+        $this->requestTo($this->client, $this->business, 'POST', '/api/pedidos/'.$orderId.'/pagos', [
             'request_key' => Str::uuid()->toString(), 'card_number' => '9000000000000001',
             'holder_name' => 'CLIENTE DE PRUEBA', 'expiry' => '12/35', 'cvv' => '123',
         ])->assertCreated()->assertJsonPath('data.order.fulfillment_status', 'preparing');

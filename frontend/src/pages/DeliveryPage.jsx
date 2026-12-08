@@ -102,7 +102,7 @@ export default function DeliveryPage({ navigate, orderId, basePath = "/entregas"
     const params = new URLSearchParams({ page: String(page) });
     if (status) params.set("status", status);
     if (term) params.set("search", term);
-    api(`/delivery/orders?${params.toString()}`, {
+    api(`/reparto/pedidos?${params.toString()}`, {
       signal: controller.signal,
       raw: true,
     })
@@ -126,7 +126,7 @@ export default function DeliveryPage({ navigate, orderId, basePath = "/entregas"
     const controller = new AbortController();
     setLoading(true);
     setError("");
-    api(`/delivery/orders/${orderId}`, { signal: controller.signal })
+    api(`/reparto/pedidos/${orderId}`, { signal: controller.signal })
       .then(setOrder)
       .catch((err) => {
         if (err.name !== "AbortError")
@@ -148,7 +148,7 @@ export default function DeliveryPage({ navigate, orderId, basePath = "/entregas"
     setError("");
     try {
       setOrder(
-        await api(`/delivery/orders/${order.id}/delivered`, { method: "POST" }),
+        await api(`/reparto/pedidos/${order.id}/estado`, { method: "PUT" }),
       );
     } catch (err) {
       setError(err.message);

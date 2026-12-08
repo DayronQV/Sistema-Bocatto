@@ -244,7 +244,7 @@ export default function OrdersPage({ tenant, user, navigate, cart, orderId }) {
     const controller = new AbortController();
     setLoading(true);
     setError("");
-    api(`/orders/${orderId}`, { signal: controller.signal })
+    api(`/pedidos/${orderId}`, { signal: controller.signal })
       .then((result) => {
         // El detalle del cliente es solo para pedidos pagados; si aún no se paga,
         // lo llevamos directo al pago en lugar de cargar la pantalla de detalle.
@@ -277,7 +277,7 @@ export default function OrdersPage({ tenant, user, navigate, cart, orderId }) {
     if (status) params.set("status", status);
     if (range) params.set("range", range);
     if (term) params.set("search", term);
-    api(`/orders?${params.toString()}`, { signal: controller.signal, raw: true })
+    api(`/pedidos?${params.toString()}`, { signal: controller.signal, raw: true })
       .then((result) => {
         setOrders(result.data);
         setMeta(result.meta);
@@ -344,7 +344,7 @@ export default function OrdersPage({ tenant, user, navigate, cart, orderId }) {
               </div>
               <div className="detail-heading-actions">
                 {order && paid && (
-                  <InvoiceButton path={`/orders/${order.id}/invoice`} orderId={order.id} />
+                  <InvoiceButton path={`/pedidos/${order.id}/comprobante`} orderId={order.id} />
                 )}
                 <button
                   className="button button-quiet"

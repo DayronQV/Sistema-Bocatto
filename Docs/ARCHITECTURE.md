@@ -368,7 +368,7 @@ La expiración se verifica al consultar y pagar, sin borrado automático.
 Al aprobarse un pago se encola `GenerateInvoice` (cola `database`, tras confirmar la transacción). El
 trabajo fija el negocio con `TenantContext::run`, genera con Dompdf el comprobante del pedido y lo guarda
 en el almacenamiento privado (`invoices/{tenant_id}/`). Reintenta 3 veces. El cliente lo descarga en
-`GET /api/orders/{order}/invoice` y el personal en `GET /api/fulfillment/orders/{order}/invoice`; si el
+`GET /api/pedidos/{order}/comprobante` y el personal en `GET /api/despacho/pedidos/{order}/comprobante`; si el
 trabajo aún no corrió, la descarga lo genera en el momento. En Docker, el servicio `queue` ejecuta
 `php artisan queue:work`.
 Las repeticiones de una clave devuelven su resultado original; los índices únicos
@@ -404,7 +404,7 @@ pedido y detalles en una transacción. La clave de confirmación UUID
 y las restricciones únicas impiden duplicar una misma confirmación.
 
 `/api/cart` permite operar únicamente sobre la selección propia de
-una cuenta de cliente activa. `/api/orders` requiere una cuenta de cliente activa;
+una cuenta de cliente activa. `/api/pedidos` requiere una cuenta de cliente activa;
 `OrderPolicy` y el filtro de propietario limitan la consulta a sus pedidos.
 Los cuatro modelos de compras usan `BelongsToTenant` y relaciones con
 claves foráneas compuestas. React presenta `/carrito`, `/checkout`,

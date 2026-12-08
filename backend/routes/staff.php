@@ -13,19 +13,21 @@ use Illuminate\Support\Facades\Route;
 // tanto en el subdominio de cada negocio como en el dominio central de la plataforma.
 // El personal del negocio consulta y avanza la atención de los pedidos pagados.
 Route::middleware('role:admin,dispatcher')->group(function (): void {
-    Route::get('/fulfillment/orders', [FulfillmentController::class, 'index'])->name('api.fulfillment.index');
-    Route::get('/fulfillment/couriers', [FulfillmentController::class, 'couriers'])->name('api.fulfillment.couriers');
-    Route::get('/fulfillment/orders/{order}', [FulfillmentController::class, 'show'])->whereNumber('order')->name('api.fulfillment.show');
-    Route::get('/fulfillment/orders/{order}/invoice', [FulfillmentController::class, 'invoice'])->whereNumber('order')->name('api.fulfillment.invoice');
-    Route::post('/fulfillment/orders/{order}/status', [FulfillmentController::class, 'advance'])
+    Route::get('/despacho/repartidores', [FulfillmentController::class, 'couriers'])->name('api.fulfillment.couriers');
+    Route::apiResource('despacho/pedidos', FulfillmentController::class)->only(['index', 'show'])
+        ->parameters(['pedidos' => 'order'])->where(['order' => '[0-9]+'])->names('api.fulfillment');
+    Route::get('/despacho/pedidos/{order}/comprobante', [FulfillmentController::class, 'invoice'])->whereNumber('order')->name('api.fulfillment.invoice');
+    // Avanza el flujo de atención un paso (En preparación → En camino).
+    Route::put('/despacho/pedidos/{order}/estado', [FulfillmentController::class, 'advance'])
         ->whereNumber('order')->middleware('throttle:fulfillment')->name('api.fulfillment.advance');
 });
 
 // El repartidor consulta y entrega únicamente los pedidos asignados a su cuenta.
 Route::middleware('role:delivery')->group(function (): void {
-    Route::get('/delivery/orders', [DeliveryController::class, 'index'])->name('api.delivery.index');
-    Route::get('/delivery/orders/{order}', [DeliveryController::class, 'show'])->whereNumber('order')->name('api.delivery.show');
-    Route::post('/delivery/orders/{order}/delivered', [DeliveryController::class, 'deliver'])
+    Route::apiResource('reparto/pedidos', DeliveryController::class)->only(['index', 'show'])
+        ->parameters(['pedidos' => 'order'])->where(['order' => '[0-9]+'])->names('api.delivery');
+    // Confirma la entrega (En camino → Entregado); solo el repartidor asignado.
+    Route::put('/reparto/pedidos/{order}/estado', [DeliveryController::class, 'deliver'])
         ->whereNumber('order')->middleware('throttle:fulfillment')->name('api.delivery.deliver');
 });
 

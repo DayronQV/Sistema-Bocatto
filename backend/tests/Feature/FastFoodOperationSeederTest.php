@@ -170,20 +170,20 @@ class FastFoodOperationSeederTest extends TenantTestCase
     {
         $dispatcher = [];
         $this->login($dispatcher, 'andrea.pazmino@gmail.com', FastFoodOperationSeeder::DISPATCHER_PASSWORD);
-        $this->requestTo($dispatcher, $this->fastFood, 'GET', '/api/fulfillment/orders')->assertOk()
+        $this->requestTo($dispatcher, $this->fastFood, 'GET', '/api/despacho/pedidos')->assertOk()
             ->assertJsonPath('stats.total', 26)->assertJsonPath('stats.preparing', 6)
             ->assertJsonPath('stats.on_way', 6)->assertJsonPath('stats.delivered', 14);
-        $this->requestTo($dispatcher, $this->fastFood, 'GET', '/api/fulfillment/couriers')->assertOk()->assertJsonCount(4, 'data');
+        $this->requestTo($dispatcher, $this->fastFood, 'GET', '/api/despacho/repartidores')->assertOk()->assertJsonCount(4, 'data');
 
         // Un repartidor ve solo lo que le asignaron: Diego tiene 4 entregados y 2 en camino.
         $courier = [];
         $this->login($courier, 'diego.armijos@gmail.com', FastFoodOperationSeeder::COURIER_PASSWORD);
-        $this->requestTo($courier, $this->fastFood, 'GET', '/api/delivery/orders')->assertOk()
+        $this->requestTo($courier, $this->fastFood, 'GET', '/api/reparto/pedidos')->assertOk()
             ->assertJsonPath('stats.on_way', 2)->assertJsonPath('stats.delivered', 4)->assertJsonPath('stats.total', 6);
 
         $customer = [];
         $this->login($customer, 'mateo.andrade@gmail.com', FastFoodOperationSeeder::CUSTOMER_PASSWORD, true);
-        $this->requestTo($customer, $this->fastFood, 'GET', '/api/orders')->assertOk()->assertJsonCount(4, 'data');
+        $this->requestTo($customer, $this->fastFood, 'GET', '/api/pedidos')->assertOk()->assertJsonCount(4, 'data');
 
         $admin = [];
         $this->login($admin, 'fastfood@gmail.com', 'fastfood123');
@@ -200,7 +200,7 @@ class FastFoodOperationSeederTest extends TenantTestCase
         $this->login($customer, 'santiago.benalcazar@gmail.com', FastFoodOperationSeeder::CUSTOMER_PASSWORD, true);
         $pending = $this->inFastFood(fn (): int => Order::where('payment_status', 'pending')->where('billing_email', 'santiago.benalcazar@gmail.com')->firstOrFail()->id);
         $this->requestTo($customer, $this->fastFood, 'GET', '/api/cart')->assertOk();
-        $this->requestTo($customer, $this->fastFood, 'POST', '/api/orders/'.$pending.'/payments', [
+        $this->requestTo($customer, $this->fastFood, 'POST', '/api/pedidos/'.$pending.'/pagos', [
             'request_key' => (string) Str::uuid(), 'card_number' => '9100000000000016',
             'holder_name' => 'SANTIAGO BENALCAZAR RUEDA', 'expiry' => FastFoodOperationSeeder::CARD_EXPIRY, 'cvv' => FastFoodOperationSeeder::CARD_CVV,
         ])->assertCreated()->assertJsonPath('data.order.fulfillment_status', 'preparing');
@@ -210,12 +210,12 @@ class FastFoodOperationSeederTest extends TenantTestCase
         $this->login($dispatcher, 'fernando.guevara@hotmail.com', FastFoodOperationSeeder::DISPATCHER_PASSWORD);
         $order = $this->inFastFood(fn (): int => Order::where('fulfillment_status', 'preparing')->orderBy('id')->firstOrFail()->id);
         $courier = $this->inFastFood(fn (): User => User::where('email', 'kevin.troya@outlook.com')->firstOrFail());
-        $this->requestTo($dispatcher, $this->fastFood, 'POST', '/api/fulfillment/orders/'.$order.'/status', ['to_status' => 'on_way', 'delivery_id' => $courier->id])
+        $this->requestTo($dispatcher, $this->fastFood, 'PUT', '/api/despacho/pedidos/'.$order.'/estado', ['to_status' => 'on_way', 'delivery_id' => $courier->id])
             ->assertOk()->assertJsonPath('data.fulfillment_status', 'on_way');
 
         $session = [];
         $this->login($session, 'kevin.troya@outlook.com', FastFoodOperationSeeder::COURIER_PASSWORD);
-        $this->requestTo($session, $this->fastFood, 'POST', '/api/delivery/orders/'.$order.'/delivered')
+        $this->requestTo($session, $this->fastFood, 'PUT', '/api/reparto/pedidos/'.$order.'/estado')
             ->assertOk()->assertJsonPath('data.fulfillment_status', 'delivered');
 
         $this->inFastFood(function () use ($order): void {

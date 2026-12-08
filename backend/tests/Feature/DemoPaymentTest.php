@@ -59,19 +59,19 @@ class DemoPaymentTest extends TenantTestCase
             ->assertJsonMissingPath('data.attempt.card_number')->assertJsonMissingPath('data.attempt.cvv');
         Log::shouldHaveReceived('info')->with('payment.result', \Mockery::on(fn (array $context): bool => ! isset($context['card_number'], $context['cvv']) && $context['amount'] === '17.00'
         ))->once();
-        $this->requestTo($this->cookies, $this->business, 'GET', '/api/orders/'.$this->orderId)
+        $this->requestTo($this->cookies, $this->business, 'GET', '/api/pedidos/'.$this->orderId)
             ->assertOk()->assertJsonPath('data.approved_payment.last_four', '0001')->assertJsonCount(1, 'data.status_history');
     }
 
     public function test_order_history_lists_only_paid_orders_with_stats(): void
     {
         // Un pedido confirmado pero no pagado no se registra en el historial.
-        $this->requestTo($this->cookies, $this->business, 'GET', '/api/orders')
+        $this->requestTo($this->cookies, $this->business, 'GET', '/api/pedidos')
             ->assertOk()->assertJsonCount(0, 'data')->assertJsonPath('stats.total', 0);
 
         $this->pay()->assertCreated();
 
-        $this->requestTo($this->cookies, $this->business, 'GET', '/api/orders')
+        $this->requestTo($this->cookies, $this->business, 'GET', '/api/pedidos')
             ->assertOk()->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $this->orderId)
             ->assertJsonPath('data.0.fulfillment_status', 'preparing')
@@ -79,7 +79,7 @@ class DemoPaymentTest extends TenantTestCase
             ->assertJsonPath('stats.on_way', 0)->assertJsonPath('stats.delivered', 0);
 
         // El filtro por estado respeta el flujo de atención.
-        $this->requestTo($this->cookies, $this->business, 'GET', '/api/orders?status=delivered')
+        $this->requestTo($this->cookies, $this->business, 'GET', '/api/pedidos?status=delivered')
             ->assertOk()->assertJsonCount(0, 'data');
     }
 
@@ -151,7 +151,7 @@ class DemoPaymentTest extends TenantTestCase
         $this->cart = $this->requestTo($this->cookies, $this->business, 'POST', '/api/cart/reopen')->assertOk()->json('data');
         $this->pay()->assertConflict();
         $this->orderId = $this->placeOrder();
-        $this->requestTo($this->cookies, $this->business, 'POST', '/api/orders/'.$original.'/payments', $this->data())->assertConflict();
+        $this->requestTo($this->cookies, $this->business, 'POST', '/api/pedidos/'.$original.'/pagos', $this->data())->assertConflict();
         $this->pay()->assertCreated();
     }
 
@@ -173,17 +173,17 @@ class DemoPaymentTest extends TenantTestCase
         $customer = $this->createAccount($this->business);
         $cookies = [];
         $this->loginAs($cookies, $customer);
-        $this->requestTo($cookies, $this->business, 'POST', '/api/orders/'.$this->orderId.'/payments', $this->data())->assertNotFound();
+        $this->requestTo($cookies, $this->business, 'POST', '/api/pedidos/'.$this->orderId.'/pagos', $this->data())->assertNotFound();
         $foreign = $this->createAccount($this->other);
         $cookies = [];
         $this->loginAs($cookies, $foreign);
-        $this->requestTo($cookies, $this->other, 'GET', '/api/payment-cards')->assertOk()->assertJsonCount(0, 'data');
-        $this->requestTo($cookies, $this->other, 'POST', '/api/orders/'.$this->orderId.'/payments', $this->data())->assertNotFound();
+        $this->requestTo($cookies, $this->other, 'GET', '/api/tarjetas-pago')->assertOk()->assertJsonCount(0, 'data');
+        $this->requestTo($cookies, $this->other, 'POST', '/api/pedidos/'.$this->orderId.'/pagos', $this->data())->assertNotFound();
         $cookies = [];
         $this->loginAs($cookies, $this->administrator);
-        $this->requestTo($cookies, $this->business, 'POST', '/api/orders/'.$this->orderId.'/payments', $this->data())->assertForbidden();
+        $this->requestTo($cookies, $this->business, 'POST', '/api/pedidos/'.$this->orderId.'/pagos', $this->data())->assertForbidden();
         $anonymous = [];
-        $this->requestTo($anonymous, $this->business, 'POST', '/api/orders/'.$this->orderId.'/payments', $this->data())->assertUnauthorized();
+        $this->requestTo($anonymous, $this->business, 'POST', '/api/pedidos/'.$this->orderId.'/pagos', $this->data())->assertUnauthorized();
         $this->assertDatabaseCount('payment_attempts', 0);
     }
 
@@ -210,7 +210,7 @@ class DemoPaymentTest extends TenantTestCase
 
     private function pay(?array $data = null): TestResponse
     {
-        return $this->requestTo($this->cookies, $this->business, 'POST', '/api/orders/'.$this->orderId.'/payments', $data ?? $this->data());
+        return $this->requestTo($this->cookies, $this->business, 'POST', '/api/pedidos/'.$this->orderId.'/pagos', $data ?? $this->data());
     }
 
     private function data(array $overrides = []): array
@@ -221,7 +221,7 @@ class DemoPaymentTest extends TenantTestCase
 
     private function placeOrder(): int
     {
-        return $this->requestTo($this->cookies, $this->business, 'POST', '/api/orders', [
+        return $this->requestTo($this->cookies, $this->business, 'POST', '/api/pedidos', [
             'checkout_key' => Str::uuid()->toString(), 'cart_revision' => $this->cart['revision'], 'cart_fingerprint' => $this->cart['fingerprint'],
             'billing_name' => 'Cliente de prueba', 'billing_email' => 'cliente@example.com', 'document_number' => '0102030405',
             'delivery_phone' => '0991234567', 'delivery_address' => 'Calle de prueba 123', 'delivery_reference' => 'Casa ficticia',

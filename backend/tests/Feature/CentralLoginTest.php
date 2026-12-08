@@ -47,8 +47,8 @@ class CentralLoginTest extends TenantTestCase
 
         $this->loginCentral($cookies, 'personal@example.com')->assertOk()->assertJsonPath('data.role', $role);
         $this->requestToCentral($cookies, 'GET', '/api/admin/categories')->assertForbidden();
-        $this->requestToCentral($cookies, 'GET', $role === 'delivery' ? '/api/delivery/orders' : '/api/fulfillment/orders')->assertOk();
-        $this->requestToCentral($cookies, 'GET', $role === 'delivery' ? '/api/fulfillment/orders' : '/api/delivery/orders')->assertForbidden();
+        $this->requestToCentral($cookies, 'GET', $role === 'delivery' ? '/api/reparto/pedidos' : '/api/despacho/pedidos')->assertOk();
+        $this->requestToCentral($cookies, 'GET', $role === 'delivery' ? '/api/despacho/pedidos' : '/api/reparto/pedidos')->assertForbidden();
     }
 
     public function test_wrong_password_and_unknown_email_get_the_same_answer(): void
@@ -115,7 +115,7 @@ class CentralLoginTest extends TenantTestCase
     public function test_guests_and_closed_sessions_are_rejected_and_logout_clears_the_business(): void
     {
         $guest = [];
-        foreach (['/api/auth/me', '/api/auth/business', '/api/admin/categories', '/api/fulfillment/orders', '/api/delivery/orders'] as $path) {
+        foreach (['/api/auth/me', '/api/auth/business', '/api/admin/categories', '/api/despacho/pedidos', '/api/reparto/pedidos'] as $path) {
             $this->requestToCentral($guest, 'GET', $path)->assertUnauthorized();
         }
 
@@ -136,7 +136,7 @@ class CentralLoginTest extends TenantTestCase
         $this->requestToCentral($cookies, 'GET', '/api/tenant')->assertNotFound();
 
         $this->loginCentral($cookies, 'admin@example.com', slug: 'negocio-demo')->assertOk();
-        foreach (['/api/catalog/products', '/api/cart', '/api/orders'] as $path) {
+        foreach (['/api/catalog/products', '/api/cart', '/api/pedidos'] as $path) {
             $this->requestToCentral($cookies, 'GET', $path)->assertNotFound();
         }
     }

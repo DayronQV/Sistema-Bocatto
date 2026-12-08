@@ -39,7 +39,7 @@ class InvoiceTest extends TenantTestCase
         $cart = $this->requestTo($this->cookies, $this->business, 'POST', '/api/cart/items', [
             'revision' => 1, 'product_id' => $product->id, 'quantity' => 2,
         ])->assertOk()->json('data');
-        $this->orderId = $this->requestTo($this->cookies, $this->business, 'POST', '/api/orders', [
+        $this->orderId = $this->requestTo($this->cookies, $this->business, 'POST', '/api/pedidos', [
             'checkout_key' => Str::uuid()->toString(), 'cart_revision' => $cart['revision'], 'cart_fingerprint' => $cart['fingerprint'],
             'billing_name' => 'Cliente de prueba', 'billing_email' => 'cliente@example.com', 'document_number' => '0102030405',
             'delivery_phone' => '0991234567', 'delivery_address' => 'Calle de prueba 123', 'delivery_reference' => 'Casa ficticia',
@@ -71,7 +71,7 @@ class InvoiceTest extends TenantTestCase
         Storage::disk('local')->assertExists($path);
         $this->assertStringStartsWith('%PDF', Storage::disk('local')->get($path));
         $this->assertDatabaseHas('orders', ['id' => $this->orderId, 'invoice_number' => $number, 'invoice_path' => $path]);
-        $this->requestTo($this->cookies, $this->business, 'GET', '/api/orders/'.$this->orderId)
+        $this->requestTo($this->cookies, $this->business, 'GET', '/api/pedidos/'.$this->orderId)
             ->assertOk()->assertJsonPath('data.invoice.ready', true)->assertJsonPath('data.invoice.number', $number);
     }
 
@@ -95,7 +95,7 @@ class InvoiceTest extends TenantTestCase
         Queue::fake();
         $this->pay()->assertCreated();
 
-        $response = $this->requestTo($this->cookies, $this->business, 'GET', '/api/orders/'.$this->orderId.'/invoice')->assertOk()
+        $response = $this->requestTo($this->cookies, $this->business, 'GET', '/api/pedidos/'.$this->orderId.'/comprobante')->assertOk()
             ->assertHeader('Content-Type', 'application/pdf');
         $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
         $this->assertStringContainsString('Comprobante-F-', (string) $response->headers->get('Content-Disposition'));
@@ -105,21 +105,21 @@ class InvoiceTest extends TenantTestCase
     public function test_only_the_owner_of_a_paid_order_can_download_it(): void
     {
         Queue::fake();
-        $unpaid = $this->requestTo($this->cookies, $this->business, 'GET', '/api/orders/'.$this->orderId.'/invoice');
+        $unpaid = $this->requestTo($this->cookies, $this->business, 'GET', '/api/pedidos/'.$this->orderId.'/comprobante');
         $unpaid->assertNotFound();
 
         $this->pay()->assertCreated();
         $visitor = [];
-        $this->requestTo($visitor, $this->business, 'GET', '/api/orders/'.$this->orderId.'/invoice')->assertUnauthorized();
+        $this->requestTo($visitor, $this->business, 'GET', '/api/pedidos/'.$this->orderId.'/comprobante')->assertUnauthorized();
 
         $stranger = $this->createAccount($this->business, ['email' => 'otro@example.com']);
         $this->loginAs($visitor, $stranger)->assertOk();
-        $this->requestTo($visitor, $this->business, 'GET', '/api/orders/'.$this->orderId.'/invoice')->assertNotFound();
+        $this->requestTo($visitor, $this->business, 'GET', '/api/pedidos/'.$this->orderId.'/comprobante')->assertNotFound();
 
         $foreign = $this->createAccount($this->other, ['email' => 'cliente@example.com']);
         $elsewhere = [];
         $this->loginAs($elsewhere, $foreign)->assertOk();
-        $this->requestTo($elsewhere, $this->other, 'GET', '/api/orders/'.$this->orderId.'/invoice')->assertNotFound();
+        $this->requestTo($elsewhere, $this->other, 'GET', '/api/pedidos/'.$this->orderId.'/comprobante')->assertNotFound();
     }
 
     public function test_business_staff_downloads_invoices_of_their_own_business_only(): void
@@ -130,19 +130,19 @@ class InvoiceTest extends TenantTestCase
         $staff = [];
         $this->loginAs($staff, $dispatcher)->assertOk();
 
-        $this->requestTo($staff, $this->business, 'GET', '/api/fulfillment/orders/'.$this->orderId.'/invoice')
+        $this->requestTo($staff, $this->business, 'GET', '/api/despacho/pedidos/'.$this->orderId.'/comprobante')
             ->assertOk()->assertHeader('Content-Type', 'application/pdf');
 
         $outsider = [];
         $this->loginAs($outsider, $this->otherAdministrator)->assertOk();
-        $this->requestTo($outsider, $this->other, 'GET', '/api/fulfillment/orders/'.$this->orderId.'/invoice')->assertNotFound();
+        $this->requestTo($outsider, $this->other, 'GET', '/api/despacho/pedidos/'.$this->orderId.'/comprobante')->assertNotFound();
 
-        $this->requestTo($this->cookies, $this->business, 'GET', '/api/fulfillment/orders/'.$this->orderId.'/invoice')->assertForbidden();
+        $this->requestTo($this->cookies, $this->business, 'GET', '/api/despacho/pedidos/'.$this->orderId.'/comprobante')->assertForbidden();
     }
 
     private function pay(array $overrides = []): TestResponse
     {
-        return $this->requestTo($this->cookies, $this->business, 'POST', '/api/orders/'.$this->orderId.'/payments', array_replace([
+        return $this->requestTo($this->cookies, $this->business, 'POST', '/api/pedidos/'.$this->orderId.'/pagos', array_replace([
             'request_key' => Str::uuid()->toString(), 'card_number' => '9000000000000001',
             'holder_name' => 'CLIENTE DE PRUEBA', 'expiry' => '12/35', 'cvv' => '123',
         ], $overrides));

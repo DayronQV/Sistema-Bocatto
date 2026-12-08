@@ -197,7 +197,7 @@ class CatalogTest extends TenantTestCase
     {
         $cookies = [];
 
-        foreach (['GET' => '/api/cart', 'POST' => '/api/orders'] as $method => $path) {
+        foreach (['GET' => '/api/cart', 'POST' => '/api/pedidos'] as $method => $path) {
             $this->requestTo($cookies, $this->business, $method, $path)->assertUnauthorized();
         }
     }
