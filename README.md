@@ -1,69 +1,182 @@
 # Sistema-Bocatto
 
-Proyecto académico de pedidos de comida rápida para negocios independientes.
-BOCATTO será uno de los dos negocios iniciales; el nombre del segundo está pendiente.
+Bocatto es una plataforma web (SaaS) de pedidos en línea para negocios de comida rápida. Cada negocio tiene su
+propia dirección (`{negocio}.dominio`), su catálogo, su equipo y sus clientes, y la información de un negocio nunca
+se mezcla con la de otro. Es un proyecto académico con dos negocios de demostración: **Fast Food** y **Burger City**.
 
-El repositorio contiene dos partes:
-- `backend/`: Laravel 13 y PHP 8.4, API REST y PostgreSQL 16.
-- `frontend/`: React 19 con JSX, Tailwind CSS 4 y Vite 8.
-- `Docs/`: requerimientos, definiciones del sistema, arquitectura y plan.
-- `docker/` y `docker-compose.yml`: entorno de desarrollo.
+El repositorio contiene:
 
-React consulta la API mediante HTTP y JSON usando Fetch.
-La página inicial consulta el estado de la API. El endpoint público del negocio
-identifica su subdominio mediante middleware. Los negocios y sus administradores
-iniciales se definen en seeders y se cargan sin preguntas. Las consultas de usuarios
-se restringen al negocio actual. La autenticación, los roles y la administración
-de despachadores están implementados mediante la API y formularios React.
-El catálogo permite preparar un carrito y registrar pedidos pendientes de pago,
-con datos de entrega e historial propio del cliente.
+- `backend/`: Laravel 13 y PHP 8.4, API REST con PostgreSQL 16.
+- `frontend/`: React 19 con Vite 8 (y Tailwind CSS 4 solo para su reinicio de estilos).
+- `Docs/`: requerimientos, arquitectura, decisiones, datos de demostración y despliegue.
+- `docker/` y `docker-compose.yml`: entorno de desarrollo; `docker-compose.prod.yml`, el de producción.
 
-## Ejecutar el proyecto ya preparado
+Roles del sistema: **superadministrador** (registra negocios), **administrador** (catálogo, equipo y ventas),
+**despachador** (atiende pedidos pagados), **repartidor** (entrega) y **cliente** (compra y paga con tarjetas
+ficticias). No hay cobros reales.
 
-Desde la raíz del repositorio, con Docker en funcionamiento:
+## Guía de instalación local, paso a paso
+
+Con estos pasos se levanta todo el sistema en tu computador, con las bases de datos y los datos de demostración ya
+cargados. La primera vez tarda entre 5 y 10 minutos, casi todo descargando imágenes y dependencias.
+
+### Qué necesitas instalado
+
+- **Docker Desktop** (Windows, macOS) o Docker Engine con el plugin Compose (Linux). Ábrelo y espera a que diga
+  que está en funcionamiento antes de seguir.
+- **Git**.
+- Un navegador moderno (Chrome, Edge o Firefox). No necesitas instalar PHP, Node ni PostgreSQL: todo corre
+  dentro de Docker.
+- Los puertos **5173** (aplicación), **8000** (API) libres en tu equipo.
+
+### Paso 1. Descargar el proyecto
 
 ```powershell
-docker compose up -d --build
+git clone https://github.com/DayronQV/Sistema-Bocatto.git
+cd Sistema-Bocatto
 ```
 
-- [Frontend React](http://localhost:5173): abrir aquí la aplicación.
-- [Estado de la API](http://localhost:8000/api/status): respuesta JSON de Laravel.
-- [Backend](http://localhost:8000): identificación de la API, sin pantallas React.
+Todos los comandos siguientes se ejecutan desde esta carpeta, la raíz del repositorio (donde está
+`docker-compose.yml`). En Windows funcionan en PowerShell; en macOS o Linux, en cualquier terminal.
 
-El servicio `app` ejecuta PHP y Composer desde `backend/`; `vite` ejecuta
-Node.js y NPM desde `frontend/`; `db` mantiene PostgreSQL. Los comandos Docker
-se ejecutan desde la raíz, no dentro de esas carpetas.
+### Paso 2. Crear el archivo de configuración
 
-Las dependencias PHP están en el volumen `backend_vendor` y las de Node en
-`node_modules`, dentro de Docker. El código continúa montado desde Windows;
-Composer y NPM se ejecutan mediante sus servicios para mantener esos volúmenes.
-En un entorno existente que necesite preparar el volumen PHP, ejecutar
-`docker compose run --rm --no-deps app composer install` antes de levantar `app`.
+Copia la configuración de ejemplo. No hace falta editarla: ya coincide con la base de datos de Docker.
 
-## Instalación nueva
+```powershell
+# Windows (PowerShell)
+Copy-Item backend/.env.example backend/.env
 
-1. Copiar `backend/.env.example` a `backend/.env`. La configuración de ejemplo
-   coincide con PostgreSQL de desarrollo de Compose. No versionar `.env`.
-2. Preparar las dependencias y arrancar:
+# macOS o Linux
+cp backend/.env.example backend/.env
+```
 
-   ```powershell
-   docker compose build app
-   docker compose run --rm --no-deps app composer install
-   docker compose run --rm --no-deps vite npm ci
-   docker compose up -d
-   docker compose exec -T app php artisan key:generate
-   docker compose exec -T app php artisan migrate
-   ```
+### Paso 3. Construir las imágenes y descargar las dependencias
 
-La clave se genera una sola vez para una instalación nueva. Las migraciones
-preparan las tablas base de Laravel, los negocios, las cuentas, el catálogo,
-los carritos y los pedidos con sus detalles.
-En una instalación existente se
-conservan `backend/.env`, la clave de aplicación y el volumen PostgreSQL.
+```powershell
+docker compose build app
+docker compose run --rm --no-deps app composer install
+docker compose run --rm --no-deps vite npm ci
+```
 
-Cada usuario requiere un negocio válido y su correo es único dentro de ese negocio.
-La migración de pertenencia requiere una tabla de usuarios vacía; las bases con
-cuentas preexistentes necesitan preparar su asignación a negocios antes de ejecutarla.
+Instalan las dependencias de PHP (Composer) y de JavaScript (npm) dentro de Docker. Es la parte más lenta.
+
+### Paso 4. Generar la clave de la aplicación
+
+```powershell
+docker compose run --rm --no-deps app php artisan key:generate
+```
+
+Se hace una sola vez y **antes de levantar el sistema**: si se genera después, hay que reiniciar el servicio
+`app` (`docker compose restart app`).
+
+### Paso 5. Levantar el sistema
+
+```powershell
+docker compose up -d
+```
+
+Arranca la base de datos, la API, la cola de trabajos y el frontend. Para comprobarlo:
+
+```powershell
+docker compose ps
+```
+
+Deben aparecer `app`, `db`, `queue` y `vite` en estado «Up» (la base de datos, además, «healthy»).
+
+### Paso 6. Crear las tablas y cargar los datos de demostración
+
+Este comando ejecuta las **migraciones** (crea todas las tablas) y los **seeders** (cargan el superadministrador,
+los dos negocios, su catálogo con imágenes, su personal, sus clientes, las tarjetas de pago y los pedidos de ejemplo):
+
+```powershell
+docker compose exec -T app php artisan migrate:fresh --seed --force
+```
+
+Verás una lista de migraciones y de seeders terminando en `DONE`. Tarda unos 20 segundos. Cuidado: `migrate:fresh`
+**borra todos los datos locales** y los vuelve a crear; es el comando correcto para empezar y también para volver
+al estado inicial cuando quieras. Si solo quieres crear las tablas, sin datos de ejemplo, usa
+`docker compose exec -T app php artisan migrate`.
+
+### Paso 7. Abrir el sistema
+
+| Pantalla | Dirección |
+| --- | --- |
+| Acceso central (inicio de sesión de todo el personal y del superadministrador) | http://localhost:5173 |
+| Tienda de Fast Food (clientes) | http://fast-food.localhost:5173 |
+| Tienda de Burger City (clientes) | http://burger-city.localhost:5173 |
+| Estado de la API | http://localhost:8000/api/status |
+
+Los navegadores modernos resuelven `*.localhost` solos. Si el tuyo no abre las tiendas, agrega estas líneas al
+archivo `C:\Windows\System32\drivers\etc\hosts` (en Windows, con el editor abierto como administrador) o a
+`/etc/hosts` (macOS y Linux):
+
+```text
+127.0.0.1 fast-food.localhost
+127.0.0.1 burger-city.localhost
+```
+
+### Cuentas para ingresar
+
+El personal entra por el acceso central con su correo y su contraseña; el sistema lo lleva a su panel.
+
+| Rol | Correo | Contraseña |
+| --- | --- | --- |
+| Superadministrador | `superadmin@bocatto.example` | `Bocatto#Admin2026` |
+| Administrador de Fast Food | `fastfood@gmail.com` | `fastfood123` |
+| Administrador de Burger City | `burgercity@gmail.com` | `burgercity123` |
+| Despachador de Fast Food | `andrea.pazmino@gmail.com` | `despacho123` |
+| Repartidor de Fast Food | `diego.armijos@gmail.com` | `reparto123` |
+| Despachador de Burger City | `veronica.plaza@gmail.com` | `despacho123` |
+| Repartidor de Burger City | `jhon.alvarado@gmail.com` | `reparto123` |
+| Cliente de Fast Food (en su tienda) | `mateo.andrade@gmail.com` | `cliente123` |
+| Cliente de Burger City (en su tienda) | `lucia.vera@gmail.com` | `cliente123` |
+
+Cualquier persona también puede crear su propia cuenta de cliente con «Crear cuenta» en la tienda de un negocio.
+La lista completa de personal, clientes y pedidos está en [`Docs/DATOS_DEMOSTRACION.md`](Docs/DATOS_DEMOSTRACION.md).
+
+### Tarjetas para probar los pagos
+
+El pago usa un simulador de tarjetas ficticias: no hay conexión con ningún banco. Todas vencen en `12/35`, con
+CVV `123` y titular `CLIENTE DE PRUEBA`. Cada negocio tiene las suyas:
+
+| Negocio | Con saldo (200,00 USD) | Sin saldo (0,00 USD, el pago se rechaza) |
+| --- | --- | --- |
+| Fast Food | `9000000000000001` | `9000000000000006` |
+| Burger City | `9300000000000001` | `9300000000000006` |
+
+### Uso diario
+
+```powershell
+docker compose up -d       # encender el sistema
+docker compose stop        # apagarlo sin perder datos
+docker compose down -v     # apagarlo y borrar la base de datos y las dependencias (volver a empezar desde el Paso 3)
+docker compose logs -f app # ver los mensajes de la API
+```
+
+Si cambias `backend/.env`, reinicia la API con `docker compose restart app`.
+
+### Problemas frecuentes
+
+- **«Cannot connect to the Docker daemon» o similar:** Docker Desktop no está abierto. Ábrelo y espera a que inicie.
+- **«port is already allocated»:** otro programa usa el puerto 5173 u 8000. Ciérralo o cambia el puerto en
+  `docker-compose.yml`.
+- **La página abre pero dice «No pudimos abrir este negocio»:** falta cargar los datos (Paso 6) o el navegador no
+  resuelve `*.localhost` (ver la tabla `hosts` del Paso 7).
+- **Error «No application encryption key»:** falta generar la clave (Paso 4); después, `docker compose restart app`.
+- **La pantalla queda en blanco o `vite` no arranca:** faltan las dependencias de JavaScript; repite
+  `docker compose run --rm --no-deps vite npm ci` y luego `docker compose up -d`.
+- **Quieres volver todo al estado inicial:** repite el Paso 6.
+
+### Pruebas automáticas (opcional)
+
+```powershell
+docker compose exec -T -e DB_CONNECTION=pgsql -e DB_DATABASE=bocatto app php artisan test --compact
+docker compose exec -T vite npm test
+```
+
+La primera comprueba la API (usa esquemas temporales y no toca los datos de demostración); la segunda, el cliente
+HTTP del frontend. La API completa tarda unos 4 a 7 minutos.
 
 ## Comunicación frontend–backend
 
@@ -96,7 +209,7 @@ con URL locales. CORS no permite otros orígenes; en producción usar HTTPS.
 - `backend/app/Tenancy/TenantContext.php`: conserva y restaura el negocio actual.
 - `backend/app/Tenancy/TenantBuilder.php`: filtra consultas y comprueba escrituras por negocio.
 - `backend/app/Models/Concerns/BelongsToTenant.php`: protege la pertenencia de los modelos comerciales.
-- `backend/database/seeders/DatabaseSeeder.php`: vacío a propósito; no precarga negocios ni cuentas.
+- `backend/database/seeders/DatabaseSeeder.php`: crea al superadministrador y, solo en local, los dos negocios de demostración con su operación completa.
 - `backend/database/seeders/assets/bocatto/`: imágenes de ejemplo de productos (hamburguesa, pizza, salchipapas y bebida).
 - `backend/app/Http/Controllers/CatalogController.php`: consulta del menú con sesión activa.
 - `backend/app/Services/CatalogImages.php`: almacenamiento y lectura de imágenes por negocio.
@@ -287,9 +400,9 @@ Reemplazar o quitar una imagen elimina únicamente el archivo anterior del produ
 Los formularios con imagen envían `FormData`; para editar utilizan POST con
 `_method=PATCH` y el token Bearer. Las rutas no permiten borrado físico del catálogo.
 
-No hay catálogos precargados: cada negocio crea sus categorías y productos desde
-su panel. Las imágenes de ejemplo se conservan en `backend/database/seeders/assets/bocatto/`
-para reutilizarlas al cargar productos.
+En local, los seeders cargan el catálogo de Fast Food y de Burger City (ver «Datos iniciales»); en producción no se
+precargan catálogos: cada negocio crea sus categorías y productos desde su panel. Las imágenes de ejemplo están en
+`backend/database/seeders/assets/bocatto/`.
 
 Los recursos gráficos del menú se prepararon con la herramienta integrada `imagegen`,
 tomando las referencias como guía. Los PNG están en
@@ -350,8 +463,8 @@ no puede pagarse en el simulador.
 | `GET /pedidos/{order}/comprobante` | Cliente: PDF del comprobante de su pedido pagado |
 | `POST /pedidos` | Cliente: registra pendiente, con límite de intentos |
 
-Las cuatro migraciones de compras se aplican con el mismo `php artisan migrate`.
-No se crean pedidos ni clientes de ejemplo mediante seeders. Las pruebas PostgreSQL
+Las migraciones de compras se aplican con el mismo `php artisan migrate`.
+En local, los seeders de operación cargan clientes y pedidos de ejemplo (ver «Datos iniciales»). Las pruebas PostgreSQL
 cubren el conjunto implementado; también se
 verificaron en navegador el flujo de compra, la elección de carrito y las vistas
 de escritorio, móvil y tableta. La compilación React está comprobada.
@@ -359,7 +472,7 @@ de escritorio, móvil y tableta. La compilación React está comprobada.
 ## Pagos simulados
 
 El cliente confirma sus datos en `/checkout` y paga el pedido pendiente en
-`/pedidos/{id}/pagar`. Solo se admiten tarjetas ficticias habilitadas para BOCATTO.
+`/pedidos/{id}/pagar`. Solo se admiten tarjetas ficticias habilitadas en el negocio.
 El panel «Ver tarjetas ficticias disponibles para practicar» permite elegir una
 y completar el formulario con datos de demostración. No hay conexión bancaria.
 
@@ -390,8 +503,6 @@ corresponden a F07. No hay cancelaciones de pagados ni devoluciones.
 | --- | --- |
 | `GET /tarjetas-pago` | Cliente activo: referencias enmascaradas y saldo del negocio |
 | `POST /pedidos/{order}/pagos` | Cliente propietario, UUID de intento y límite de solicitudes |
-
-Las tarjetas de práctica ya no se precargan: se crean por negocio cuando hagan falta.
 
 Las pruebas incluyen solicitudes repetidas y dos procesos concurrentes sobre un
 mismo pedido o una misma tarjeta en PostgreSQL, con esquemas temporales aislados.
