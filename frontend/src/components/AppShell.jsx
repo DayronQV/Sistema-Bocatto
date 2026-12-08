@@ -4,6 +4,7 @@ import Icon from "./Icon";
 import { api, prefetch } from "../services/api";
 import CartDrawer from "./CartDrawer";
 import { loginDestination } from "../services/navigation";
+import { leaveToCentralLogin } from "../services/handoff";
 
 // Datos que abre cada pantalla del menú; se piden al apuntar el enlace para que el clic ya los tenga.
 const PREFETCH = {
@@ -130,7 +131,8 @@ export default function AppShell({
     try {
       await api(superadmin ? "/platform/logout" : "/auth/logout", { method: "POST" });
       onLogout();
-      navigate("/login", true);
+      // El personal vuelve al login central de la plataforma; el cliente, al de la tienda.
+      if (!leaveToCentralLogin(user.role)) navigate("/login", true);
     } catch (err) {
       setError(err.message);
     } finally {

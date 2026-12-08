@@ -19,6 +19,19 @@ export function centralUrl(location, domain, path = "/") {
   return `${location.protocol}//${domain}${port}${path}`;
 }
 
+// Indica si la página está en el dominio central de la plataforma y no en la dirección de un negocio.
+export function isCentralHost(location = window.location, domain = baseDomain()) {
+  return [domain, "127.0.0.1"].includes(location.hostname);
+}
+
+// El personal inicia sesión en el acceso central, no en la tienda de clientes de su negocio: al cerrar sesión
+// (o al vencer) vuelve allí. Devuelve false si no corresponde (clientes, o ya está en el dominio central).
+export function leaveToCentralLogin(role, { location = window.location, domain = baseDomain() } = {}) {
+  if (role === "customer" || isCentralHost(location, domain)) return false;
+  location.replace(centralUrl(location, domain, "/login"));
+  return true;
+}
+
 // Lee el código de la dirección y lo quita de ella de inmediato para que no quede en el historial.
 export function takeHandoffCode(location = window.location, history = window.history) {
   const url = new URL(location.href);

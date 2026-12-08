@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import AppShell from "./components/AppShell";
 import AccountPage from "./pages/AccountPage";
 import AuthPage, { PLATFORM } from "./pages/AuthPage";
@@ -10,7 +10,12 @@ import CategoriesPage from "./pages/CategoriesPage";
 import ProductsPage from "./pages/ProductsPage";
 import ProductEditorPage from "./pages/ProductEditorPage";
 import { api } from "./services/api";
-import { exchangeHandoff, goToBusiness, takeHandoffCode } from "./services/handoff";
+import {
+  exchangeHandoff,
+  goToBusiness,
+  leaveToCentralLogin,
+  takeHandoffCode,
+} from "./services/handoff";
 import {
   isStorefrontRoute,
   loginDestination,
@@ -39,6 +44,9 @@ export default function PlatformApp() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const route = path.split("?")[0];
+  // El manejador de sesión vencida vive en un efecto que no se rehace: lee el rol actual desde aquí.
+  const roleRef = useRef(null);
+  roleRef.current = user?.role ?? null;
   const continuation = new URLSearchParams(path.split("?")[1] || "").get(
     "continuar",
   );
@@ -61,8 +69,10 @@ export default function PlatformApp() {
     const pop = () =>
       setPath(window.location.pathname + window.location.search);
     const expired = () => {
+      const role = roleRef.current;
       setUser(null);
-      navigate("/login", true);
+      // Si vence la sesión del personal, vuelve al login central; el cliente, al de la tienda.
+      if (role === null || !leaveToCentralLogin(role)) navigate("/login", true);
     };
     window.addEventListener("popstate", pop);
     window.addEventListener("auth:expired", expired);

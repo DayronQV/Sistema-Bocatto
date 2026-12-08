@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { businessUrl, centralUrl, takeHandoffCode } from "../src/services/handoff.js";
+import { businessUrl, centralUrl, isCentralHost, leaveToCentralLogin, takeHandoffCode } from "../src/services/handoff.js";
 
 const CODE = "a".repeat(48);
 
@@ -36,4 +36,27 @@ test("sin código, o con uno malformado, no se hace nada", () => {
 test("centralUrl lleva al acceso de negocios del dominio central, conservando protocolo y puerto", () => {
   assert.equal(centralUrl({ protocol: "http:", port: "5173" }, "localhost"), "http://localhost:5173/");
   assert.equal(centralUrl({ protocol: "https:", port: "" }, "bocatto.app"), "https://bocatto.app/");
+});
+
+test("el personal que cierra sesión en el negocio vuelve al login central", () => {
+  let target = null;
+  const location = { protocol: "http:", port: "5173", hostname: "fast-food.localhost", replace: (url) => (target = url) };
+
+  for (const role of ["admin", "dispatcher", "delivery"]) {
+    target = null;
+    assert.equal(leaveToCentralLogin(role, { location, domain: "localhost" }), true);
+    assert.equal(target, "http://localhost:5173/login");
+  }
+});
+
+test("el cliente se queda en el login de la tienda y en el dominio central no hay redirección", () => {
+  let calls = 0;
+  const store = { protocol: "http:", port: "5173", hostname: "fast-food.localhost", replace: () => calls++ };
+  const central = { protocol: "http:", port: "5173", hostname: "localhost", replace: () => calls++ };
+
+  assert.equal(leaveToCentralLogin("customer", { location: store, domain: "localhost" }), false);
+  assert.equal(leaveToCentralLogin("admin", { location: central, domain: "localhost" }), false);
+  assert.equal(calls, 0);
+  assert.equal(isCentralHost(central, "localhost"), true);
+  assert.equal(isCentralHost(store, "localhost"), false);
 });
