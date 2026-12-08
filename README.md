@@ -35,18 +35,55 @@ repartidor y consulta sus ventas. Es un proyecto académico con dos negocios de 
 
 ## Arquitectura del sistema
 
-```text
- Navegador (React, SPA)
-        |  HTTPS, JSON, token Bearer
-        v
- nginx (producción) o proxy de Vite (desarrollo)      <- reenvía /api conservando el subdominio
-        |
-        v
- Laravel (API REST)
-   rutas -> middleware (identifica el negocio) -> controlador -> servicio -> modelo (filtrado por negocio)
-        |
-        v
- PostgreSQL (una sola base, todas las tablas con tenant_id)      Cola: PDF de comprobantes
+```mermaid
+flowchart TB
+    subgraph NAV["Navegador · React 19 + Vite"]
+        direction LR
+        TIENDA["Tienda del negocio<br/>fast-food.dominio<br/>(clientes)"]
+        CENTRAL["Acceso central<br/>dominio principal<br/>(personal y superadmin)"]
+    end
+
+    EDGE["Cloudflare (HTTPS)<br/>nginx en producción<br/>proxy de Vite en desarrollo<br/>reenvía /api"]
+
+    subgraph API["Laravel 13 · API REST"]
+        direction LR
+        MW["Middleware<br/>identifica el negocio<br/>Sanctum · rol"]
+        CTRL["Controladores<br/>y Policies<br/>(rol y propietario)"]
+        SRV["Servicios<br/>carrito · checkout<br/>pagos simulados"]
+        MOD["Modelos Eloquent<br/>filtro automático<br/>por negocio"]
+        MW --> CTRL --> SRV --> MOD
+    end
+
+    subgraph BG["Segundo plano"]
+        direction LR
+        Q["Cola de trabajos<br/>(tabla jobs)"]
+        W["Worker<br/>comprobante PDF<br/>(Dompdf)"]
+        Q --> W
+    end
+
+    subgraph DATOS["Datos"]
+        direction LR
+        PG[("PostgreSQL 16<br/>una base · tenant_id<br/>claves foráneas compuestas")]
+        FS[("Almacenamiento privado<br/>fotos · logos · PDF")]
+        RD[("Redis (producción)<br/>caché y límites de uso")]
+    end
+
+    NAV --> EDGE
+    EDGE --> API
+    API -- "pago aprobado" --> BG
+    API --> DATOS
+    BG --> DATOS
+
+    classDef cliente fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
+    classDef borde fill:#fef3c7,stroke:#b45309,color:#0f172a
+    classDef capa fill:#dcfce7,stroke:#15803d,color:#0f172a
+    classDef dato fill:#ede9fe,stroke:#6d28d9,color:#0f172a
+    classDef fondo fill:#fee2e2,stroke:#b91c1c,color:#0f172a
+    class TIENDA,CENTRAL cliente
+    class EDGE borde
+    class MW,CTRL,SRV,MOD capa
+    class PG,FS,RD dato
+    class Q,W fondo
 ```
 
 - **Multitenancy con base compartida.** Todos los negocios usan las mismas tablas; cada fila lleva su `tenant_id`.
@@ -244,6 +281,30 @@ Si cambias `backend/.env`, reinicia la API con `docker compose restart app`.
   atender; el repartidor, solo sus entregas; y el cliente, el catálogo, el carrito, sus pedidos y su cuenta.
 - **Pago.** Se hace con tarjetas ficticias de un simulador, cada una con un saldo; si el saldo no alcanza, el pago se
   rechaza y el pedido puede reintentarse.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor P as Personal / Superadmin
+    participant C as Acceso central
+    participant A as API Laravel
+    participant D as PostgreSQL
+    actor K as Cliente
+    participant T as Tienda del negocio
+
+    P->>C: correo y contraseña
+    C->>A: POST /api/auth/login
+    A->>D: busca la cuenta por correo (y negocio si hay varios)
+    D-->>A: cuenta y negocio
+    A-->>C: token Bearer ligado al negocio
+    C-->>P: panel según su rol
+
+    K->>T: correo y contraseña (subdominio del negocio)
+    T->>A: POST /api/auth/login
+    A->>D: busca la cuenta dentro de ese negocio
+    A-->>T: token Bearer del negocio
+    T-->>K: catálogo, carrito y pedidos
+```
 
 ### Credenciales de demostración
 
