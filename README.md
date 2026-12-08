@@ -449,7 +449,7 @@ abrir su pedido en `/pedidos/{id}`. El administrador crea cuentas de despachador
 Las transiciones se limitan a 60 solicitudes por minuto y cuenta. El servidor comprueba
 negocio, rol y estado antes de cada cambio; ocultar botones en React no sustituye esos
 controles. Las pruebas PostgreSQL cubren el flujo, el aislamiento por negocio y rol, el
-ocultamiento de datos fiscales al despachador y los cambios concurrentes. La suite completa
+datos de facturación solo en el detalle para el despachador y los cambios concurrentes. La suite completa
 tiene 224 pruebas correctas. React compila; el flujo se verificó en navegador.
 
 ## Datos iniciales

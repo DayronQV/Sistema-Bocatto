@@ -82,13 +82,13 @@
 - [x] Pantalla de pedidos para administrador y despachador: tarjetas de resumen, búsqueda, filtro por estado, tabla paginada y detalle.
 - [x] Transiciones En preparación → En camino → Entregado, un paso a la vez y validadas en el servidor.
 - [x] Cada cambio registra responsable y fecha en `order_status_history`; el historial es de solo inserción.
-- [x] El despachador no recibe datos fiscales (cédula ni correo); el administrador sí.
+- [x] El despachador ve el correo y la cédula solo en el detalle del pedido; el repartidor nunca los recibe.
 - [x] Pedidos pendientes o reemplazados quedan fuera de la atención; el pago no se modifica desde este módulo.
 - [x] El cliente consulta su estado de atención e historial actualizados al volver a abrir el pedido.
 - [x] Aislamiento por negocio y rol: clientes, otros tenants e invitados no acceden a la atención.
 - [x] Límite de 60 solicitudes por minuto y cliente para los cambios de estado.
 - [x] Suite PostgreSQL completa: 224 pruebas correctas; compilación React correcta.
-- [x] Navegador: lista, detalle, avance de estado, historial con responsable y ocultamiento de datos fiscales al despachador.
+- [x] Navegador: lista, detalle, avance de estado, historial con responsable y datos de facturación solo en el detalle para el despachador.
 
 ## F08 — Validación y entrega
 

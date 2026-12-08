@@ -133,7 +133,7 @@ Las pruebas y la seguridad se incorporarán en cada fase, no únicamente en F08.
 **Objetivo:** completar el ciclo operativo del pedido y permitir al cliente consultar su progreso.
 
 **Actividades:**
-- Implementar la lista operativa y detalle de pedidos pagados del administrador y despachador de cada negocio. Mostrar al despachador solo productos, cantidades y datos de entrega necesarios; restringir datos fiscales.
+- Implementar la lista operativa y detalle de pedidos pagados del administrador y despachador de cada negocio. Mostrar al despachador productos, cantidades, datos de entrega y los datos que el cliente dio al pagar solo en el detalle; el repartidor no recibe correo ni cédula.
 - Implementar transiciones de atención: En preparación → En camino → Entregado (el pedido inicia en preparación al aprobarse el pago). Registrar fecha, usuario y pedido de cada cambio, y mantener separados los estados de pago y atención.
 - Implementar historial y detalle de pedidos propios del cliente, mostrando estado de pago y atención actualizado al volver a consultar. No requerir GPS ni tiempo real.
 

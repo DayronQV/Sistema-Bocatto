@@ -184,6 +184,7 @@ pagados; el cliente solo podrá comprar y consultar sus
 propios datos y pedidos. El catálogo y sus imágenes son públicos (solo lectura, productos y categorías activos del negocio,
 con límite de uso); el carrito del servidor, el checkout, los pagos y los pedidos requieren una cuenta
 de cliente. Un visitante arma su carrito en su navegador y se traslada al del servidor al iniciar sesión.
+El login de la tienda (`POST /api/auth/login` en el subdominio) acepta solo clientes; el personal entra únicamente por el acceso central.
 El personal, tras entrar por el acceso central, continúa en la dirección de su negocio: `POST /api/auth/handoff`
 (central, con sesión) entrega un código de un solo uso de 60 segundos y `POST /api/auth/exchange` (negocio)
 lo cambia por un token propio y cierra el del acceso central; el código no es el token y se quita de la URL.
