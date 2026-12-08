@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Brand from "./Brand";
 import Icon from "./Icon";
 import { api, prefetch } from "../services/api";
@@ -281,7 +281,9 @@ export default function AppShell({
             {error}
           </div>
         )}
-        {children}
+        <Suspense fallback={<div className="loader" role="status" aria-label="Cargando" />}>
+          {children}
+        </Suspense>
       </main>
     </div>
   );

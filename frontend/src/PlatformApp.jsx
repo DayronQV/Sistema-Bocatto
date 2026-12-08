@@ -1,14 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, useCallback, useEffect, useRef, useState } from "react";
 import AppShell from "./components/AppShell";
-import AccountPage from "./pages/AccountPage";
 import AuthPage, { PLATFORM } from "./pages/AuthPage";
-import BusinessesPage from "./pages/BusinessesPage";
-import DashboardPage from "./pages/DashboardPage";
-import UsersPage from "./pages/UsersPage";
+import CartPage from "./pages/CartPage";
 import CatalogPage from "./pages/CatalogPage";
-import CategoriesPage from "./pages/CategoriesPage";
-import ProductsPage from "./pages/ProductsPage";
-import ProductEditorPage from "./pages/ProductEditorPage";
 import { api } from "./services/api";
 import {
   exchangeHandoff,
@@ -24,12 +18,20 @@ import {
 import { getToken } from "./services/session";
 import useGuestCart from "./services/useGuestCart";
 import useShoppingCart from "./services/useShoppingCart";
-import CartPage from "./pages/CartPage";
-import CheckoutPage from "./pages/CheckoutPage";
-import OrdersPage from "./pages/OrdersPage";
-import PaymentPage from "./pages/PaymentPage";
-import FulfillmentPage from "./pages/FulfillmentPage";
-import DeliveryPage from "./pages/DeliveryPage";
+
+// Las pantallas que no son del menú inicial se descargan al abrirlas (Leaflet solo llega con checkout/despacho/entregas).
+const AccountPage = lazy(() => import("./pages/AccountPage"));
+const BusinessesPage = lazy(() => import("./pages/BusinessesPage"));
+const DashboardPage = lazy(() => import("./pages/DashboardPage"));
+const UsersPage = lazy(() => import("./pages/UsersPage"));
+const CategoriesPage = lazy(() => import("./pages/CategoriesPage"));
+const ProductsPage = lazy(() => import("./pages/ProductsPage"));
+const ProductEditorPage = lazy(() => import("./pages/ProductEditorPage"));
+const CheckoutPage = lazy(() => import("./pages/CheckoutPage"));
+const OrdersPage = lazy(() => import("./pages/OrdersPage"));
+const PaymentPage = lazy(() => import("./pages/PaymentPage"));
+const FulfillmentPage = lazy(() => import("./pages/FulfillmentPage"));
+const DeliveryPage = lazy(() => import("./pages/DeliveryPage"));
 
 // El código de un solo uso que trae el personal desde el acceso central se lee (y se quita de la dirección)
 // una sola vez, antes de que la aplicación decida qué pantalla mostrar.
