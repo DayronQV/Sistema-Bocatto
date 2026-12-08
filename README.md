@@ -36,43 +36,43 @@ repartidor y consulta sus ventas. Es un proyecto académico con dos negocios de 
 ## Arquitectura del sistema
 
 ```mermaid
-flowchart TB
-    subgraph NAV["Navegador · React 19 + Vite"]
-        direction LR
+flowchart LR
+    subgraph NAV["1 · Navegador (React 19 + Vite)"]
         TIENDA["Tienda del negocio<br/>fast-food.dominio<br/>(clientes)"]
         CENTRAL["Acceso central<br/>dominio principal<br/>(personal y superadmin)"]
     end
 
-    EDGE["Cloudflare (HTTPS)<br/>nginx en producción<br/>proxy de Vite en desarrollo<br/>reenvía /api"]
+    EDGE["2 · Entrada<br/>Cloudflare (HTTPS)<br/>nginx en producción<br/>proxy de Vite en desarrollo"]
 
-    subgraph API["Laravel 13 · API REST"]
-        direction LR
-        MW["Middleware<br/>identifica el negocio<br/>Sanctum · rol"]
+    subgraph API["3 · API REST (Laravel 13)"]
+        MW["Middleware<br/>identifica el negocio<br/>valida token y rol"]
         CTRL["Controladores<br/>y Policies<br/>(rol y propietario)"]
         SRV["Servicios<br/>carrito · checkout<br/>pagos simulados"]
-        MOD["Modelos Eloquent<br/>filtro automático<br/>por negocio"]
+        MOD["Modelos Eloquent<br/>filtran siempre<br/>por negocio"]
         MW --> CTRL --> SRV --> MOD
     end
 
-    subgraph BG["Segundo plano"]
-        direction LR
+    subgraph BG["4 · Segundo plano"]
         Q["Cola de trabajos<br/>(tabla jobs)"]
-        W["Worker<br/>comprobante PDF<br/>(Dompdf)"]
+        W["Worker<br/>genera el comprobante<br/>PDF (Dompdf)"]
         Q --> W
     end
 
-    subgraph DATOS["Datos"]
-        direction LR
-        PG[("PostgreSQL 16<br/>una base · tenant_id<br/>claves foráneas compuestas")]
-        FS[("Almacenamiento privado<br/>fotos · logos · PDF")]
+    subgraph DATOS["5 · Datos"]
+        PG[("PostgreSQL 16<br/>una sola base<br/>tenant_id en cada tabla")]
+        FS[("Almacenamiento privado<br/>fotos · logos · PDF<br/>una carpeta por negocio")]
         RD[("Redis (producción)<br/>caché y límites de uso")]
     end
 
-    NAV --> EDGE
-    EDGE --> API
-    API -- "pago aprobado" --> BG
-    API --> DATOS
-    BG --> DATOS
+    TIENDA -- "HTTPS · JSON<br/>token Bearer" --> EDGE
+    CENTRAL -- "HTTPS · JSON<br/>token Bearer" --> EDGE
+    EDGE -- "/api<br/>conserva el subdominio" --> MW
+    MOD -- "consultas SQL" --> PG
+    SRV -- "guarda y lee archivos" --> FS
+    SRV -- "pago aprobado" --> Q
+    W -- "guarda el PDF" --> FS
+    W -- "lee el pedido" --> PG
+    MW -. "límites de uso" .-> RD
 
     classDef cliente fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
     classDef borde fill:#fef3c7,stroke:#b45309,color:#0f172a
