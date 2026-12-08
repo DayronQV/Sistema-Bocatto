@@ -47,8 +47,9 @@ class AuthController extends Controller
      * Siempre calcula un hash para que el tiempo de respuesta no revele si el correo existe.
      *
      * @param  list<string>|null  $roles
+     * @param  bool  $passwordVerified  La contraseña ya se comprobó contra esta cuenta (acceso central): no se repite el hash.
      */
-    public function authenticate(string $email, string $password, ?array $roles = null): User
+    public function authenticate(string $email, string $password, ?array $roles = null, bool $passwordVerified = false): User
     {
         $user = User::query()
             ->where('email', mb_strtolower(trim($email)))
@@ -56,7 +57,8 @@ class AuthController extends Controller
             ->when($roles !== null, fn ($query) => $query->whereIn('role', $roles))
             ->first();
 
-        $valid = Hash::check($password, $user?->password ?? (self::$timingPad ??= Hash::make('relleno-de-tiempo')));
+        $valid = $passwordVerified && $user !== null
+            || Hash::check($password, $user?->password ?? (self::$timingPad ??= Hash::make('relleno-de-tiempo')));
 
         if ($user === null || ! $valid) {
             throw ValidationException::withMessages([

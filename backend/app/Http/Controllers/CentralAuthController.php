@@ -40,6 +40,8 @@ class CentralAuthController extends Controller
                 $request->validated('email'),
                 $request->validated('password'),
                 User::STAFF_ROLES,
+                // resolveBusiness() ya verificó la contraseña de esta cuenta: repetir bcrypt solo sumaría latencia.
+                passwordVerified: true,
             );
 
             return $tokens->respond($user, new UserResource($user), $request->boolean('remember'));
