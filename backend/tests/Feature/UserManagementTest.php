@@ -183,8 +183,8 @@ class UserManagementTest extends TenantTestCase
         $this->loginAs($cookies, $this->administrator)->assertOk();
         $this->requestTo($cookies, $this->business, 'POST', '/api/users', $this->newStaffUser(['role' => 'admin']))->assertCreated();
         $newAdmin = [];
-        $this->requestTo($newAdmin, $this->business, 'POST', '/api/auth/login', [
-            'email' => 'personal@example.com', 'password' => $this->password,
+        $this->requestToCentral($newAdmin, 'POST', '/api/auth/login', [
+            'email' => 'personal@example.com', 'password' => $this->password, 'business_slug' => $this->business->slug,
         ])->assertOk();
         $this->requestTo($newAdmin, $this->business, 'POST', '/api/users', $this->newStaffUser(['email' => 'despacho@example.com']))
             ->assertCreated()->assertJsonPath('data.role', 'dispatcher');

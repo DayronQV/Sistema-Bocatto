@@ -3,7 +3,7 @@ import AuthLayout from "../components/AuthLayout";
 import Field from "../components/Field";
 import Icon from "../components/Icon";
 import { api } from "../services/api";
-import { goToBusiness } from "../services/handoff";
+import { centralUrl, baseDomain, goToBusiness } from "../services/handoff";
 import { loginDestination } from "../services/navigation";
 
 // Identidad con la que se muestra el panel del superadministrador.
@@ -72,9 +72,11 @@ export default function AuthPage({
     } catch (error) {
       setErrors(error.errors || {});
       setMessage(
-        error.status === 422
-          ? "Revisa los datos señalados e intenta nuevamente."
-          : error.message || "No pudimos conectarnos. Intenta nuevamente.",
+        error.errors?.role
+          ? ""
+          : error.status === 422
+            ? "Revisa los datos señalados e intenta nuevamente."
+            : error.message || "No pudimos conectarnos. Intenta nuevamente.",
       );
     } finally {
       setBusy(false);
@@ -103,6 +105,15 @@ export default function AuthPage({
         {message && (
           <div role="alert" className="alert alert-error">
             {message}
+          </div>
+        )}
+        {!central && !register && errors.role && (
+          <div role="alert" className="alert alert-error auth-staff-notice">
+            <strong>Esta cuenta es del personal de {tenant.name}.</strong>
+            <span>Esta pantalla es solo para clientes. Inicia sesión desde el acceso de negocios de BOCATTO.</span>
+            <a className="button button-primary" href={centralUrl(window.location, baseDomain())}>
+              Ir al acceso de negocios
+            </a>
           </div>
         )}
         {register && (

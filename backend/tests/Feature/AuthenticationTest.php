@@ -121,6 +121,37 @@ class AuthenticationTest extends TenantTestCase
         $this->requestTo($replay, $this->business, 'GET', '/api/auth/me')->assertUnauthorized();
     }
 
+    #[TestWith(['admin'])]
+    #[TestWith(['dispatcher'])]
+    #[TestWith(['delivery'])]
+    public function test_staff_cannot_log_in_from_the_store_and_must_use_the_central_access(string $role): void
+    {
+        $staff = $this->createAccount($this->business, ['role' => $role, 'email' => 'personal@example.com']);
+        $cookies = [];
+
+        // Con la contraseña correcta se le indica a dónde ir, y no se emite ningún token.
+        $this->requestTo($cookies, $this->business, 'POST', '/api/auth/login', ['email' => $staff->email, 'password' => $this->password])
+            ->assertUnprocessable()->assertJsonValidationErrors(['role']);
+        $this->assertArrayNotHasKey('token', $cookies);
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+
+        // Con una contraseña incorrecta no se revela que el correo es del personal.
+        $this->requestTo($cookies, $this->business, 'POST', '/api/auth/login', ['email' => $staff->email, 'password' => 'incorrecta123'])
+            ->assertUnprocessable()->assertJsonValidationErrors(['email'])->assertJsonMissingValidationErrors(['role']);
+
+        // El acceso central sigue admitiéndolo.
+        $this->requestToCentral($cookies, 'POST', '/api/auth/login', ['email' => $staff->email, 'password' => $this->password, 'business_slug' => $this->business->slug])
+            ->assertOk()->assertJsonPath('data.role', $role);
+    }
+
+    public function test_customers_still_log_in_from_the_store(): void
+    {
+        $customer = $this->createAccount($this->business, ['role' => 'customer', 'email' => 'cliente@example.com']);
+        $cookies = [];
+
+        $this->loginAs($cookies, $customer)->assertOk()->assertJsonPath('data.role', 'customer');
+    }
+
     public function test_inactive_account_cannot_log_in(): void
     {
         $user = $this->createAccount($this->business, ['is_active' => false]);

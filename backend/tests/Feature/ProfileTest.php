@@ -40,8 +40,8 @@ class ProfileTest extends TenantTestCase
         $this->requestTo($second, $this->business, 'GET', '/api/auth/me')->assertUnauthorized();
         $fresh = [];
         $this->loginAs($fresh, $this->administrator)->assertUnprocessable();
-        $this->requestTo($fresh, $this->business, 'POST', '/api/auth/login', [
-            'email' => 'nuevo@example.com', 'password' => $this->password,
+        $this->requestToCentral($fresh, 'POST', '/api/auth/login', [
+            'email' => 'nuevo@example.com', 'password' => $this->password, 'business_slug' => $this->business->slug,
         ])->assertOk()->assertJsonPath('data.name', 'Nuevo nombre');
         $this->assertDatabaseHas('users', ['id' => $this->otherAdministrator->id, 'email' => 'admin@example.com']);
     }

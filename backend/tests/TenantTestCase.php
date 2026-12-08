@@ -126,12 +126,19 @@ abstract class TenantTestCase extends TestCase
         return $response;
     }
 
+    /**
+     * Inicia sesión como lo haría la persona: los clientes por la tienda de su negocio y el personal por el acceso
+     * central de la plataforma, que es el único que lo admite.
+     */
     protected function loginAs(array &$cookies, User $user, bool $remember = false, ?string $password = null): TestResponse
     {
-        return $this->requestTo($cookies, Tenant::findOrFail($user->tenant_id), 'POST', '/api/auth/login', [
-            'email' => $user->email,
-            'password' => $password ?? $this->password,
-            'remember' => $remember,
-        ]);
+        $tenant = Tenant::findOrFail($user->tenant_id);
+        $credentials = ['email' => $user->email, 'password' => $password ?? $this->password, 'remember' => $remember];
+
+        if (in_array($user->role, User::STAFF_ROLES, true)) {
+            return $this->requestToCentral($cookies, 'POST', '/api/auth/login', $credentials + ['business_slug' => $tenant->slug]);
+        }
+
+        return $this->requestTo($cookies, $tenant, 'POST', '/api/auth/login', $credentials);
     }
 }

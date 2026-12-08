@@ -31,6 +31,14 @@ class AuthController extends Controller
     {
         $user = $this->authenticate($request->validated('email'), $request->validated('password'));
 
+        // El acceso de la tienda es solo para clientes. Se avisa únicamente tras validar la contraseña, para no
+        // revelar a quien no la conoce qué correos son del personal.
+        if ($user->role !== 'customer') {
+            throw ValidationException::withMessages([
+                'role' => 'Esta cuenta es del personal del negocio. Ingresa por el acceso de negocios de la plataforma.',
+            ]);
+        }
+
         return $this->tokens->respond($user, new UserResource($user), $request->boolean('remember'));
     }
 

@@ -13,6 +13,12 @@ export function businessUrl(location, domain, slug, path = "/") {
   return `${location.protocol}//${slug}.${domain}${port}${path}`;
 }
 
+// Dirección del acceso central de la plataforma, donde inicia sesión el personal de todos los negocios.
+export function centralUrl(location, domain, path = "/") {
+  const port = location.port ? `:${location.port}` : "";
+  return `${location.protocol}//${domain}${port}${path}`;
+}
+
 // Lee el código de la dirección y lo quita de ella de inmediato para que no quede en el historial.
 export function takeHandoffCode(location = window.location, history = window.history) {
   const url = new URL(location.href);

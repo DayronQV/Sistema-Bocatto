@@ -15,6 +15,7 @@ use Database\Seeders\FastFoodOperationSeeder;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Tests\TenantTestCase;
 
 class FastFoodOperationSeederTest extends TenantTestCase
@@ -37,9 +38,17 @@ class FastFoodOperationSeederTest extends TenantTestCase
         return app(TenantContext::class)->run($this->fastFood, $callback);
     }
 
-    private function login(array &$session, string $email, string $password): void
+    /** Los clientes entran por la tienda; el personal, por el acceso central de la plataforma. */
+    private function login(array &$session, string $email, string $password, bool $customer = false): void
     {
-        $this->requestTo($session, $this->fastFood, 'POST', '/api/auth/login', ['email' => $email, 'password' => $password])->assertOk();
+        $this->attemptLogin($session, $email, $password, $customer)->assertOk();
+    }
+
+    private function attemptLogin(array &$session, string $email, string $password, bool $customer): TestResponse
+    {
+        return $customer
+            ? $this->requestTo($session, $this->fastFood, 'POST', '/api/auth/login', ['email' => $email, 'password' => $password])
+            : $this->requestToCentral($session, 'POST', '/api/auth/login', ['email' => $email, 'password' => $password, 'business_slug' => 'fast-food']);
     }
 
     public function test_it_creates_staff_and_customers_with_realistic_accounts(): void
@@ -144,12 +153,17 @@ class FastFoodOperationSeederTest extends TenantTestCase
             ['diego.armijos@gmail.com', FastFoodOperationSeeder::COURIER_PASSWORD, 'delivery'],
         ] as [$email, $password, $role]) {
             $session = [];
-            $this->requestTo($session, $this->fastFood, 'POST', '/api/auth/login', ['email' => $email, 'password' => $password])
+            $this->attemptLogin($session, $email, $password, $role === 'customer')
                 ->assertOk()->assertJsonPath('data.role', $role);
         }
 
+        // La tienda es solo para clientes: el personal debe usar el acceso central.
+        $store = [];
+        $this->requestTo($store, $this->fastFood, 'POST', '/api/auth/login', ['email' => 'andrea.pazmino@gmail.com', 'password' => FastFoodOperationSeeder::DISPATCHER_PASSWORD])
+            ->assertUnprocessable()->assertJsonValidationErrors(['role']);
+
         $inactive = [];
-        $this->requestTo($inactive, $this->fastFood, 'POST', '/api/auth/login', ['email' => 'ricardo.salazar@gmail.com', 'password' => FastFoodOperationSeeder::COURIER_PASSWORD])->assertUnprocessable();
+        $this->attemptLogin($inactive, 'ricardo.salazar@gmail.com', FastFoodOperationSeeder::COURIER_PASSWORD, false)->assertUnprocessable();
     }
 
     public function test_each_role_sees_its_part_of_the_flow(): void
@@ -168,7 +182,7 @@ class FastFoodOperationSeederTest extends TenantTestCase
             ->assertJsonPath('stats.on_way', 2)->assertJsonPath('stats.delivered', 4)->assertJsonPath('stats.total', 6);
 
         $customer = [];
-        $this->login($customer, 'mateo.andrade@gmail.com', FastFoodOperationSeeder::CUSTOMER_PASSWORD);
+        $this->login($customer, 'mateo.andrade@gmail.com', FastFoodOperationSeeder::CUSTOMER_PASSWORD, true);
         $this->requestTo($customer, $this->fastFood, 'GET', '/api/orders')->assertOk()->assertJsonCount(4, 'data');
 
         $admin = [];
@@ -183,7 +197,7 @@ class FastFoodOperationSeederTest extends TenantTestCase
     {
         // El cliente paga el pedido pendiente con la tarjeta que le sembramos.
         $customer = [];
-        $this->login($customer, 'santiago.benalcazar@gmail.com', FastFoodOperationSeeder::CUSTOMER_PASSWORD);
+        $this->login($customer, 'santiago.benalcazar@gmail.com', FastFoodOperationSeeder::CUSTOMER_PASSWORD, true);
         $pending = $this->inFastFood(fn (): int => Order::where('payment_status', 'pending')->where('billing_email', 'santiago.benalcazar@gmail.com')->firstOrFail()->id);
         $this->requestTo($customer, $this->fastFood, 'GET', '/api/cart')->assertOk();
         $this->requestTo($customer, $this->fastFood, 'POST', '/api/orders/'.$pending.'/payments', [

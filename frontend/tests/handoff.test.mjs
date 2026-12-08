@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { businessUrl, takeHandoffCode } from "../src/services/handoff.js";
+import { businessUrl, centralUrl, takeHandoffCode } from "../src/services/handoff.js";
 
 const CODE = "a".repeat(48);
 
@@ -31,4 +31,9 @@ test("sin código, o con uno malformado, no se hace nada", () => {
   assert.equal(calls, 0);
   assert.equal(takeHandoffCode({ href: "http://x.localhost/admin?acceso=corto" }, history), null);
   assert.equal(calls, 1, "igualmente se limpia la dirección");
+});
+
+test("centralUrl lleva al acceso de negocios del dominio central, conservando protocolo y puerto", () => {
+  assert.equal(centralUrl({ protocol: "http:", port: "5173" }, "localhost"), "http://localhost:5173/");
+  assert.equal(centralUrl({ protocol: "https:", port: "" }, "bocatto.app"), "https://bocatto.app/");
 });
