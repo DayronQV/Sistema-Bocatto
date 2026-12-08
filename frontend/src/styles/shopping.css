@@ -341,7 +341,7 @@
   min-height: 100px;
   background: linear-gradient(115deg, var(--brand-dark), var(--brand));
   color: #fff;
-  box-shadow: 0 4px 14px #002c2214;
+  box-shadow: 0 4px 14px #121f3314;
 }
 .shop-header-brand {
   text-decoration: none;
@@ -385,7 +385,7 @@
 }
 .shop-header nav > a:hover,
 .shop-header nav > a.active {
-  background: #00854365;
+  background: #2d61a665;
 }
 .shop-header-actions {
   display: flex;
@@ -402,7 +402,23 @@
   font-weight: 650;
   white-space: nowrap;
 }
+.shop-header-actions > a.shop-signup {
+  padding: 10px 20px;
+  border-radius: 30px;
+  background: #fff;
+  color: var(--brand-dark);
+  font-size: 14px;
+  font-weight: 750;
+  box-shadow: 0 2px 8px #0a1a3020;
+}
+.shop-header-actions > a.shop-signup:hover {
+  background: #eef3fb;
+}
+.shop-header-actions > a.shop-login {
+  font-size: 14px;
+}
 .shop-cart-button {
+  cursor: pointer;
   border: 0;
   background: transparent;
   position: relative;
@@ -652,7 +668,7 @@
   font-weight: 700;
   padding: 5px 10px;
   background: #e0f7e8;
-  color: #087235;
+  color: #2b5a97;
   border-radius: 20px;
 }
 .shopping-totals .shopping-total {
@@ -685,6 +701,28 @@
 }
 .cart-checkout:disabled {
   cursor: not-allowed;
+}
+.cart-keep-shopping {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 53px;
+  margin-top: 12px;
+  border: none;
+  border-radius: 11px;
+  padding: 14px 18px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+  background: #c0392b;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.cart-keep-shopping:hover {
+  background: #a93226;
 }
 .cart-summary-card > .button-outline {
   width: 100%;
@@ -789,13 +827,13 @@
   border: 0;
   border-radius: 0;
   padding: 0;
-  box-shadow: -10px 0 40px #00312120;
+  box-shadow: -10px 0 40px #14243c20;
   color: #111b26;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 .shopping-drawer::backdrop {
-  background: #002b2355;
+  background: #14243c55;
   backdrop-filter: blur(2px);
 }
 .drawer-inner {
@@ -918,7 +956,7 @@
 }
 .shopping-steps > li.current > span,
 .shopping-steps > li.done > span {
-  background: linear-gradient(#009642, #006f37);
+  background: linear-gradient(#2d61a6, #214c82);
 }
 .shopping-steps > li:not(:last-child)::after {
   content: "";
@@ -1091,7 +1129,7 @@
   text-align: center;
 }
 .checkout-security > svg {
-  color: #02a447;
+  color: #2d61a6;
   flex: none;
 }
 .order-state-banner {
@@ -1425,6 +1463,10 @@
   }
   .shop-header-actions > a > span {
     display: none;
+  }
+  .shop-header-actions > a.shop-signup {
+    padding: 9px 13px;
+    font-size: 12px;
   }
   .shop-cart-button {
     padding-right: 16px;
@@ -1896,4 +1938,69 @@
   .shopping-drawer::backdrop {
     backdrop-filter: none;
   }
+}
+/* Logotipo del negocio en la tienda: un tamaño contenido en el encabezado y el pie. */
+.business-logo {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  border-radius: 12px;
+}
+.shop-header .business-logo {
+  width: 58px;
+  height: 58px;
+  padding: 4px;
+  background: #ffffff24;
+}
+.shop-header-brand .business-brand.brand-large {
+  flex-direction: row;
+  gap: 12px;
+}
+.catalog-footer .business-logo {
+  width: 30px;
+  height: 30px;
+}
+/* Búsqueda dentro del encabezado azul de la tienda. */
+.shop-header-search {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.shop-header-search .catalog-search {
+  width: min(100%, 560px);
+  min-height: 46px;
+  border: 0;
+  border-radius: 30px;
+  background: #fff;
+  box-shadow: 0 2px 8px #0a1a3020;
+}
+.shop-header-search .catalog-search > input {
+  font-size: 14px;
+  height: 44px;
+}
+/* Botón bajo el logotipo del menú lateral del administrador. */
+.sidebar-store-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  margin: 0 22px 18px;
+  padding: 11px 14px;
+  border: 1px solid #ffffff40;
+  border-radius: 11px;
+  background: #ffffff14;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.sidebar-store-button:hover {
+  background: #ffffff26;
+}
+.invoice-error {
+  color: #b3261e;
+  font-size: 12px;
+  align-self: center;
 }

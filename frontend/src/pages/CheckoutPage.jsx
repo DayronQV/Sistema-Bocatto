@@ -3,6 +3,7 @@ import ShopHeader from "../components/ShopHeader";
 import Field from "../components/Field";
 import Icon from "../components/Icon";
 import ProductImage from "../components/ProductImage";
+import LocationPicker from "../components/LocationPicker";
 import { CartTotals } from "../components/CartContents";
 import { api } from "../services/api";
 
@@ -33,6 +34,8 @@ export default function CheckoutPage({ tenant, user, navigate, cart }) {
     delivery_phone: "",
     delivery_address: "",
     delivery_reference: "",
+    delivery_lat: null,
+    delivery_lng: null,
   });
   const [errors, setErrors] = useState({}),
     [error, setError] = useState(""),
@@ -109,7 +112,7 @@ export default function CheckoutPage({ tenant, user, navigate, cart }) {
   return (
     <div
       className="shopping-page"
-      data-brand={tenant.slug === "bocatto" ? "bocatto" : "generic"}
+      data-brand="generic"
     >
       <ShopHeader {...{ tenant, user, navigate, cart }} active="checkout" />
       <section className="shopping-container">
@@ -241,15 +244,34 @@ export default function CheckoutPage({ tenant, user, navigate, cart }) {
                     error={errors.delivery_reference}
                   />
                 </div>
-              </section>
-              <section className="shopping-surface checkout-payment-info">
-                <Icon name="lock" size={27} />
-                <div>
-                  <h2>Pedido pendiente de pago</h2>
-                  <p>
-                    Guardaremos tus datos y productos antes del pago simulado.
-                    Su preparación se habilita cuando el pago sea aprobado.
+                <div className="checkout-location">
+                  <h3>
+                    <Icon name="pin" size={22} />
+                    Ubicación en el mapa
+                  </h3>
+                  <p className="checkout-location-lead">
+                    Ayuda al repartidor a encontrarte: marca tu domicilio en el
+                    mapa. Es opcional y puedes ajustarlo arrastrando el
+                    marcador.
                   </p>
+                  <LocationPicker
+                    value={{
+                      lat: values.delivery_lat,
+                      lng: values.delivery_lng,
+                    }}
+                    onChange={(lat, lng) =>
+                      setValues((current) => ({
+                        ...current,
+                        delivery_lat: lat,
+                        delivery_lng: lng,
+                      }))
+                    }
+                  />
+                  {(errors.delivery_lat || errors.delivery_lng) && (
+                    <p role="alert" className="field-error">
+                      {(errors.delivery_lat || errors.delivery_lng)[0]}
+                    </p>
+                  )}
                 </div>
               </section>
               <button

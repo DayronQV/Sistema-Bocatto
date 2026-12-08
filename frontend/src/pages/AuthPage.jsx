@@ -3,7 +3,11 @@ import AuthLayout from "../components/AuthLayout";
 import Field from "../components/Field";
 import Icon from "../components/Icon";
 import { api } from "../services/api";
+import { goToBusiness } from "../services/handoff";
 import { loginDestination } from "../services/navigation";
+
+// Identidad con la que se muestra el panel del superadministrador.
+export const PLATFORM = { name: "BOCATTO", slug: null, logo_url: "/brands/bocatto/platform-logo.svg" };
 
 export default function AuthPage({
   tenant,
@@ -11,13 +15,14 @@ export default function AuthPage({
   navigate,
   onAuthenticated,
   returnTo = "/catalogo",
+  central = false,
 }) {
   const [values, setValues] = useState({
     name: "",
     email: "",
     password: "",
     password_confirmation: "",
-    remember: false,
+    business_slug: "",
   });
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState("");
@@ -47,13 +52,22 @@ export default function AuthPage({
         : {
             email: values.email,
             password: values.password,
-            remember: values.remember,
+            ...(values.business_slug ? { business_slug: values.business_slug } : {}),
           };
       const user = await api(register ? "/auth/register" : "/auth/login", {
         method: "POST",
         data,
       });
-      onAuthenticated(user);
+      // El personal trabaja en la dirección de su negocio: se le lleva allí con un código de un solo uso.
+      // Si no se pudiera, se queda en el acceso central, que sigue funcionando.
+      if (central && user.role !== "superadmin" && (await goToBusiness(user.role))) return;
+      // El superadministrador no pertenece a ningún negocio: su panel es el de la plataforma.
+      const business = !central
+        ? tenant
+        : user.role === "superadmin"
+          ? PLATFORM
+          : await api("/auth/business");
+      onAuthenticated(user, business);
       navigate(loginDestination(user.role, returnTo), true);
     } catch (error) {
       setErrors(error.errors || {});
@@ -71,23 +85,18 @@ export default function AuthPage({
     <AuthLayout tenant={tenant}>
       <header className="auth-heading">
         <span className="eyebrow">
-          {register
-            ? "TU CUENTA, TU NEGOCIO FAVORITO"
-            : "QUÉ BUENO TENERTE AQUÍ"}
+          {central ? "ACCESO PARA NEGOCIOS" : "TU CUENTA, TU NEGOCIO FAVORITO"}
         </span>
         <h1>
-          {register ? "Crea tu cuenta en " : "Bienvenido a "}
-          <span>{tenant.name}</span>{" "}
-          {!register && (
-            <span className="wave" aria-hidden="true">
-              👋
-            </span>
-          )}
+          {central ? "Bienvenido a " : register ? "Crea tu cuenta en " : "Inicia sesión en "}
+          <span>{central ? "BOCATTO" : tenant.name}</span>
         </h1>
         <p>
-          {register
-            ? "Regístrate como cliente y mantén tus datos en un solo lugar."
-            : "Accede a tu cuenta para gestionar tus pedidos o tu tienda."}
+          {central
+            ? "Accede a tu cuenta empresarial y gestiona tu negocio de comida rápida en la plataforma."
+            : register
+              ? "Regístrate como cliente y mantén tus datos en un solo lugar."
+              : "Entra para finalizar tu compra y seguir tus pedidos."}
         </p>
       </header>
       <form onSubmit={submit} className="auth-form" aria-busy={busy}>
@@ -118,7 +127,7 @@ export default function AuthPage({
           value={values.email}
           onChange={update}
           error={errors.email}
-          placeholder="tucorreo@ejemplo.com"
+          placeholder={central ? "tuempresa@bocatto.com" : "tucorreo@ejemplo.com"}
           required
           maxLength={254}
           autoComplete="username"
@@ -152,16 +161,10 @@ export default function AuthPage({
             autoComplete="new-password"
           />
         )}
-        {!register && (
-          <label className="checkbox-label">
-            <input
-              name="remember"
-              type="checkbox"
-              checked={values.remember}
-              onChange={update}
-            />{" "}
-            Mantener sesión iniciada
-          </label>
+        {!register && errors.business_slug && (
+          <Field label="Código del negocio" name="business_slug" icon="home"
+            value={values.business_slug} onChange={update} error={errors.business_slug}
+            placeholder="Ej. misterchef" required maxLength={63} autoComplete="off" />
         )}
         {register && (
           <p className="form-hint">
@@ -173,15 +176,15 @@ export default function AuthPage({
           className="button button-primary auth-submit"
           disabled={busy}
         >
+          {!busy && !register && <Icon name="logout" />}
           {busy
             ? "Un momento…"
             : register
               ? "Crear mi cuenta"
               : "Entrar a mi cuenta"}{" "}
-          {!busy && <Icon name="arrow" />}
         </button>
       </form>
-      <div className="auth-footer">
+      {!central && <div className="auth-footer">
         <span>
           {register ? "¿Ya tienes una cuenta?" : `¿Nuevo en ${tenant.name}?`}
         </span>
@@ -204,7 +207,20 @@ export default function AuthPage({
         >
           {register ? "Iniciar sesión" : "Crear cuenta"}
         </a>
-      </div>
+      </div>}
+      {!central && (
+        <div className="auth-footer auth-footer-back">
+          <a
+            href="/catalogo"
+            onClick={(event) => {
+              event.preventDefault();
+              navigate("/catalogo");
+            }}
+          >
+            ← Volver al catálogo
+          </a>
+        </div>
+      )}
     </AuthLayout>
   );
 }

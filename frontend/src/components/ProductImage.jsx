@@ -1,9 +1,8 @@
 import Icon from "./Icon";
+import SecureImage from "./SecureImage";
 
 export default function ProductImage({ product, ...props }) {
-  return product.image_url ? (
-    <img src={product.image_url} alt={product.name} loading="lazy" {...props} />
-  ) : (
+  const placeholder = (
     <div
       className="product-image-placeholder"
       role="img"
@@ -11,5 +10,15 @@ export default function ProductImage({ product, ...props }) {
     >
       <Icon name="burger" size={56} />
     </div>
+  );
+
+  return (
+    <SecureImage
+      src={product.image_url}
+      alt={product.name}
+      loading="lazy"
+      fallback={placeholder}
+      {...props}
+    />
   );
 }

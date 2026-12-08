@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import ShopHeader from "../components/ShopHeader";
 import Icon from "../components/Icon";
+import InvoiceButton from "../components/InvoiceButton";
 import Pagination from "../components/Pagination";
+import LocationPicker from "../components/LocationPicker";
 import { money } from "../components/catalog";
 import { api } from "../services/api";
 
@@ -157,6 +159,17 @@ function DeliveryCard({ order }) {
           <dd>{order.delivery_reference}</dd>
         </div>
       </dl>
+      {order.delivery_lat != null && order.delivery_lng != null && (
+        <div className="detail-location">
+          <h3 className="detail-location-title">
+            <Icon name="pin" size={16} /> Ubicación marcada
+          </h3>
+          <LocationPicker
+            readOnly
+            value={{ lat: order.delivery_lat, lng: order.delivery_lng }}
+          />
+        </div>
+      )}
     </section>
   );
 }
@@ -232,7 +245,15 @@ export default function OrdersPage({ tenant, user, navigate, cart, orderId }) {
     setLoading(true);
     setError("");
     api(`/orders/${orderId}`, { signal: controller.signal })
-      .then(setOrder)
+      .then((result) => {
+        // El detalle del cliente es solo para pedidos pagados; si aún no se paga,
+        // lo llevamos directo al pago en lugar de cargar la pantalla de detalle.
+        if (result.payment_status !== "paid") {
+          navigate(`/pedidos/${result.id}/pagar`);
+          return;
+        }
+        setOrder(result);
+      })
       .catch((err) => {
         if (err.name !== "AbortError")
           setError(
@@ -297,7 +318,7 @@ export default function OrdersPage({ tenant, user, navigate, cart, orderId }) {
   return (
     <div
       className="shopping-page"
-      data-brand={tenant.slug === "bocatto" ? "bocatto" : "generic"}
+      data-brand="generic"
     >
       <ShopHeader {...{ tenant, user, navigate, cart }} active="orders" />
       <section className="shopping-container">
@@ -322,6 +343,9 @@ export default function OrdersPage({ tenant, user, navigate, cart, orderId }) {
                 {order && <p>Realizado el {formatDate(order.created_at)}</p>}
               </div>
               <div className="detail-heading-actions">
+                {order && paid && (
+                  <InvoiceButton path={`/orders/${order.id}/invoice`} orderId={order.id} />
+                )}
                 <button
                   className="button button-quiet"
                   onClick={() => navigate("/pedidos")}

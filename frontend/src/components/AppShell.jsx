@@ -1,8 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import Brand from "./Brand";
 import Icon from "./Icon";
-import { api } from "../services/api";
+import { api, prefetch } from "../services/api";
 import CartDrawer from "./CartDrawer";
+import { loginDestination } from "../services/navigation";
+
+// Datos que abre cada pantalla del menú; se piden al apuntar el enlace para que el clic ya los tenga.
+const PREFETCH = {
+  "/admin": ["/admin/dashboard"],
+  "/admin/productos": [
+    "/admin/categories",
+    "/admin/products?sort=recent&page=1",
+  ],
+  "/admin/categorias": ["/admin/categories"],
+  "/admin/pedidos": ["/fulfillment/orders?page=1"],
+  "/catalogo": ["/catalog/categories", "/catalog/products?sort=name&page=1"],
+};
 
 export default function AppShell({
   tenant,
@@ -12,7 +25,7 @@ export default function AppShell({
   path,
   children,
   cart,
-  empty = false,
+  storefront = false,
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -46,15 +59,22 @@ export default function AppShell({
     };
   }, [profileOpen]);
   const roles = {
+    superadmin: "Superadministrador",
     admin: "Administrador",
     dispatcher: "Despachador",
+    delivery: "Repartidor",
     customer: "Cliente",
   };
+  const superadmin = user.role === "superadmin";
   const admin = user.role === "admin";
   const customer = user.role === "customer";
   const links = [
+    ...(superadmin
+      ? [{ path: "/plataforma/negocios", label: "Negocios", icon: "home" }]
+      : []),
     ...(admin
       ? [
+          { path: "/admin", label: "Dashboard", icon: "dashboard" },
           { path: "/admin/productos", label: "Productos", icon: "burger" },
           { path: "/admin/categorias", label: "Categorías", icon: "grid" },
           { path: "/admin/pedidos", label: "Pedidos", icon: "receipt" },
@@ -64,27 +84,38 @@ export default function AppShell({
     ...(user.role === "customer"
       ? [
           { path: "/catalogo", label: "Catálogo", icon: "home" },
-          { path: "/carrito", label: "Mi carrito", icon: "cart" },
           { path: "/pedidos", label: "Mis pedidos", icon: "receipt" },
         ]
       : []),
-    ...(!admin && !customer
+    ...(user.role === "dispatcher"
       ? [{ path: "/pedidos", label: "Pedidos", icon: "receipt" }]
       : []),
+    ...(user.role === "delivery"
+      ? [{ path: "/entregas", label: "Mis entregas", icon: "truck" }]
+      : []),
   ];
+  const home = customer ? "/" : loginDestination(user.role);
   function activeLink(to) {
-    if (to === "/catalogo") return ["/", "/catalogo"].includes(path);
+    if (to === "/catalogo") return customer && ["/", "/catalogo"].includes(path);
     if (to === "/carrito")
       return (
         ["/carrito", "/checkout"].includes(path) ||
         /^\/pedidos\/\d+\/pagar$/.test(path)
       );
     if (to === "/pedidos") return path === to || /^\/pedidos\/\d+$/.test(path);
+    if (to === "/entregas") return path === to || /^\/entregas\/\d+$/.test(path);
     return (
       path === to ||
       (to === "/admin/productos" && path.startsWith("/admin/productos/")) ||
       (to === "/admin/pedidos" && path.startsWith("/admin/pedidos/"))
     );
+  }
+  function warm(to) {
+    const paths =
+      to === "/pedidos"
+        ? [user.role === "customer" ? "/orders?page=1" : "/fulfillment/orders?page=1"]
+        : PREFETCH[to];
+    paths?.forEach(prefetch);
   }
   function go(event, to) {
     event.preventDefault();
@@ -97,7 +128,7 @@ export default function AppShell({
     setProfileOpen(false);
     setBusy(true);
     try {
-      await api("/auth/logout", { method: "POST" });
+      await api(superadmin ? "/platform/logout" : "/auth/logout", { method: "POST" });
       onLogout();
       navigate("/login", true);
     } catch (err) {
@@ -108,8 +139,8 @@ export default function AppShell({
   }
   return (
     <div
-      className={`admin-layout ${customer ? "customer-layout" : ""} ${empty ? "empty-panel" : ""} ${collapsed ? "sidebar-collapsed" : ""} ${mobileOpen ? "mobile-menu-open" : ""}`}
-      data-brand={tenant.slug === "bocatto" ? "bocatto" : "generic"}
+      className={`admin-layout ${customer ? "customer-layout" : ""} ${collapsed ? "sidebar-collapsed" : ""} ${mobileOpen ? "mobile-menu-open" : ""}`}
+      data-brand="generic"
     >
       {mobileOpen && (
         <button
@@ -121,12 +152,21 @@ export default function AppShell({
       <aside className="admin-sidebar" id="account-sidebar">
         <a
           className="sidebar-brand"
-          href={admin ? "/admin" : "/"}
-          onClick={(event) => go(event, admin ? "/admin" : "/")}
+          href={home}
+          onClick={(event) => go(event, home)}
         >
           <Brand tenant={tenant} large />
         </a>
-        <p className="sidebar-role">{roles[user.role]}</p>
+        {admin && storefront && (
+          <a
+            className="sidebar-store-button"
+            href="/catalogo"
+            onClick={(event) => go(event, "/catalogo")}
+          >
+            <Icon name="home" size={18} />
+            Abrir tienda
+          </a>
+        )}
         <nav aria-label="Menú de cuenta">
           {links.map((link) => (
             <a
@@ -134,6 +174,9 @@ export default function AppShell({
               href={link.path}
               className={activeLink(link.path) ? "active" : ""}
               aria-current={activeLink(link.path) ? "page" : undefined}
+              onPointerEnter={() => warm(link.path)}
+              onFocus={() => warm(link.path)}
+              onPointerDown={() => warm(link.path)}
               onClick={(event) => go(event, link.path)}
             >
               <Icon name={link.icon} />
@@ -165,7 +208,9 @@ export default function AppShell({
         >
           <Icon name="menu" />
         </button>
-        <span className="topbar-caption">El buen sabor empieza aquí</span>
+        <span className="topbar-caption">
+          {superadmin ? "Panel de la plataforma" : "El buen sabor empieza aquí"}
+        </span>
         <div className="admin-profile">
           {customer && cart && (
             <button
@@ -210,10 +255,12 @@ export default function AppShell({
                 id="profile-options"
                 aria-label="Opciones del perfil"
               >
-                <a href="/cuenta" onClick={(event) => go(event, "/cuenta")}>
-                  <Icon name="user" size={18} />
-                  Mi cuenta
-                </a>
+                {!superadmin && (
+                  <a href="/cuenta" onClick={(event) => go(event, "/cuenta")}>
+                    <Icon name="user" size={18} />
+                    Mi cuenta
+                  </a>
+                )}
                 <button onClick={logout} disabled={busy}>
                   <Icon name="logout" size={18} />
                   Cerrar sesión

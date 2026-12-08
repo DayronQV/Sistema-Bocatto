@@ -51,10 +51,14 @@ export default function CartDrawer({ cart, navigate }) {
               }
               onClick={() => go("/checkout")}
             >
-              Continuar con mi pedido <Icon name="arrow" />
+              {cart.guest ? "Inicia sesión para comprar" : "Continuar con mi pedido"}{" "}
+              <Icon name="arrow" />
             </button>
-            <button className="drawer-view-cart" onClick={() => go("/carrito")}>
-              Ver mi carrito completo
+            <button
+              className="cart-keep-shopping"
+              onClick={() => go("/catalogo")}
+            >
+              <Icon name="arrow" size={18} /> Seguir comprando
             </button>
           </>
         )}

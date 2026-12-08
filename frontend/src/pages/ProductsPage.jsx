@@ -59,7 +59,8 @@ export default function ProductsPage({ navigate }) {
           .finally(() => {
             if (!controller.signal.aborted) setLoading(false);
           }),
-      220,
+      // Solo se espera al escribir una búsqueda; abrir la pantalla o cambiar un filtro consulta de inmediato.
+      filters.q ? 220 : 0,
     );
     return () => {
       clearTimeout(timeout);

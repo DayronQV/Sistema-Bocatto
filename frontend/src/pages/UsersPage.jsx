@@ -135,6 +135,7 @@ function UserDialog({ staffUser, onClose, onSaved }) {
               aria-describedby={errors.role ? "staff-role-error" : "staff-role-help"}
             >
               <option value="dispatcher">Despachador</option>
+              <option value="delivery">Repartidor</option>
               <option value="admin">Administrador</option>
             </select>
           </div>
@@ -146,7 +147,9 @@ function UserDialog({ staffUser, onClose, onSaved }) {
           <p className="form-hint" id="staff-role-help">
             {values.role === "admin"
               ? "Administra el catálogo, el personal y los pedidos de este negocio."
-              : "Consulta pedidos pagados y actualiza su estado hasta la entrega."}
+              : values.role === "delivery"
+                ? "Ve los pedidos que se le asignan y los marca como entregados."
+                : "Consulta pedidos pagados y los envía asignando un repartidor."}
           </p>
         </div>
         {staffUser ? (
@@ -260,7 +263,7 @@ export default function UsersPage({ currentUser }) {
         <div>
           <span className="eyebrow">ADMINISTRACIÓN</span>
           <h1>Usuarios</h1>
-          <p>Administra las cuentas de administradores y despachadores de tu negocio.</p>
+          <p>Administra las cuentas de administradores, despachadores y repartidores de tu negocio.</p>
         </div>
         <button
           className="button button-primary"
@@ -322,7 +325,13 @@ export default function UsersPage({ currentUser }) {
                         <strong>{staffUser.name}</strong>
                       </td>
                       <td>{staffUser.email}</td>
-                      <td>{staffUser.role === "admin" ? "Administrador" : "Despachador"}</td>
+                      <td>
+                        {{
+                          admin: "Administrador",
+                          dispatcher: "Despachador",
+                          delivery: "Repartidor",
+                        }[staffUser.role] || staffUser.role}
+                      </td>
                       <td>
                         <span
                           className={`badge ${staffUser.is_active ? "badge-active" : "badge-inactive"}`}

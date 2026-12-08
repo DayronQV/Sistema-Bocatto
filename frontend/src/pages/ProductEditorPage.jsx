@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import Field from "../components/Field";
 import Icon from "../components/Icon";
 import ProductImage from "../components/ProductImage";
+import SecureImage from "../components/SecureImage";
 import { money } from "../components/catalog";
 import { api } from "../services/api";
 
@@ -13,7 +14,7 @@ const emptyProduct = {
   is_active: true,
   is_available: true,
 };
-export default function ProductEditorPage({ tenant, productId, navigate }) {
+export default function ProductEditorPage({ productId, navigate }) {
   const [values, setValues] = useState(emptyProduct),
     [categories, setCategories] = useState([]),
     [recent, setRecent] = useState([]);
@@ -27,7 +28,6 @@ export default function ProductEditorPage({ tenant, productId, navigate }) {
     [busy, setBusy] = useState(false),
     [dragging, setDragging] = useState(false);
   const fileInput = useRef(null);
-  const bocatto = tenant.slug === "bocatto";
   useEffect(() => {
     const controller = new AbortController();
     Promise.all([
@@ -167,9 +167,7 @@ export default function ProductEditorPage({ tenant, productId, navigate }) {
         <Icon name="chevron" size={13} />
         <span>{productId ? "Editar producto" : "Registrar producto"}</span>
       </div>
-      <header
-        className={`catalog-admin-heading editor-heading ${bocatto ? "bocatto-editor-heading" : ""}`}
-      >
+      <header className="catalog-admin-heading editor-heading">
         <span className="heading-icon">
           <Icon name="burger" size={39} />
         </span>
@@ -181,7 +179,6 @@ export default function ProductEditorPage({ tenant, productId, navigate }) {
               : "Agrega un nuevo producto a tu menú."}
           </p>
         </div>
-        {bocatto && <img src="/brands/bocatto/menu-burger.png" alt="" />}
       </header>
       {error && (
         <div role="alert" className="alert alert-error">
@@ -376,7 +373,7 @@ export default function ProductEditorPage({ tenant, productId, navigate }) {
                 )}
                 {image ? (
                   <div className="product-image-preview">
-                    <img src={image} alt="Vista previa del producto" />
+                    <SecureImage src={image} alt="Vista previa del producto" />
                     <button
                       className="icon-button"
                       type="button"

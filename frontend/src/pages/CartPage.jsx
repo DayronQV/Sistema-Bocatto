@@ -8,7 +8,7 @@ export default function CartPage({ tenant, user, navigate, cart }) {
   return (
     <div
       className="shopping-page"
-      data-brand={tenant.slug === "bocatto" ? "bocatto" : "generic"}
+      data-brand="generic"
     >
       <ShopHeader {...{ tenant, user, navigate, cart }} active="cart" />
       <Content className="shopping-container">
@@ -45,13 +45,6 @@ export default function CartPage({ tenant, user, navigate, cart }) {
                   </span>
                 </h2>
                 <CartContents cart={cart} />
-                <button
-                  className="continue-shopping"
-                  onClick={() => navigate("/catalogo")}
-                >
-                  <Icon name="arrow" size={18} />
-                  Seguir comprando
-                </button>
               </section>
               <aside className="shopping-surface cart-summary-card">
                 <h2>Resumen de tu pedido</h2>
@@ -93,9 +86,16 @@ export default function CartPage({ tenant, user, navigate, cart }) {
                     }
                     onClick={() => navigate("/checkout")}
                   >
-                    Continuar con mi pedido <Icon name="arrow" />
+                    {cart.guest ? "Inicia sesión para comprar" : "Continuar con mi pedido"}{" "}
+                    <Icon name="arrow" />
                   </button>
                 )}
+                <button
+                  className="cart-keep-shopping"
+                  onClick={() => navigate("/catalogo")}
+                >
+                  <Icon name="arrow" size={18} /> Seguir comprando
+                </button>
                 {!!data?.issues.length && (
                   <div className="cart-issues" role="alert">
                     {data.issues.map((issue) => (
@@ -104,10 +104,19 @@ export default function CartPage({ tenant, user, navigate, cart }) {
                     <p>Retira los productos no disponibles para continuar.</p>
                   </div>
                 )}
-                {!user && (
+                {cart.guest && (
                   <p className="form-hint">
-                    Al continuar te pediremos iniciar sesión o crear una cuenta.
-                    Conservaremos tu carrito.
+                    Para finalizar tu compra necesitas iniciar sesión o{" "}
+                    <a
+                      href="/registro"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        navigate("/registro?continuar=" + encodeURIComponent("/carrito"));
+                      }}
+                    >
+                      crear una cuenta
+                    </a>
+                    . Conservaremos tu carrito.
                   </p>
                 )}
               </aside>

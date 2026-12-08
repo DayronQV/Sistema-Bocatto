@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import Icon from "../components/Icon";
+import InvoiceButton from "../components/InvoiceButton";
 import Pagination from "../components/Pagination";
+import LocationPicker from "../components/LocationPicker";
 import { money } from "../components/catalog";
 import { api } from "../services/api";
 
@@ -9,10 +11,6 @@ export const fulfillmentLabels = {
   preparing: "En preparación",
   on_way: "En camino",
   delivered: "Entregado",
-};
-const nextActionLabel = {
-  on_way: "Marcar en camino",
-  delivered: "Marcar entregado",
 };
 const statusFilters = [
   ["", "Todos los estados"],
@@ -62,6 +60,9 @@ export default function FulfillmentPage({ tenant, user, navigate, orderId, baseP
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
+  const [couriers, setCouriers] = useState([]);
+  const [courierId, setCourierId] = useState("");
+  const [courierError, setCourierError] = useState("");
 
   // Espera a que el usuario deje de escribir antes de buscar.
   useEffect(() => {
@@ -120,19 +121,40 @@ export default function FulfillmentPage({ tenant, user, navigate, orderId, baseP
     return () => controller.abort();
   }, [orderId]);
 
+  // Al enviar un pedido, el despachador necesita la lista de repartidores activos.
+  useEffect(() => {
+    if (!order || order.next_status !== "on_way") return;
+    const controller = new AbortController();
+    api("/fulfillment/couriers", { signal: controller.signal, raw: true })
+      .then((result) => setCouriers(result.data))
+      .catch(() => {});
+    return () => controller.abort();
+  }, [order?.id, order?.next_status]); // eslint-disable-line react-hooks/exhaustive-deps
+
   async function advanceDetail() {
     if (!order?.next_status) return;
+    const sendingToWay = order.next_status === "on_way";
+    if (sendingToWay && !courierId) {
+      setCourierError("Selecciona un repartidor para enviar el pedido.");
+      return;
+    }
     setBusy(true);
     setError("");
+    setCourierError("");
     try {
       setOrder(
         await api(`/fulfillment/orders/${order.id}/status`, {
           method: "POST",
-          data: { to_status: order.next_status },
+          data: {
+            to_status: order.next_status,
+            ...(sendingToWay ? { delivery_id: Number(courierId) } : {}),
+          },
         }),
       );
+      setCourierId("");
     } catch (err) {
-      setError(err.message);
+      if (err.errors?.delivery_id) setCourierError(err.errors.delivery_id[0]);
+      else setError(err.message);
     } finally {
       setBusy(false);
     }
@@ -174,6 +196,7 @@ export default function FulfillmentPage({ tenant, user, navigate, orderId, baseP
             <p>Registrado el {formatDate(order.created_at)}</p>
           </div>
           <div className="detail-heading-actions">
+            <InvoiceButton path={`/fulfillment/orders/${order.id}/invoice`} orderId={order.id} />
             <button className="button button-quiet" onClick={() => window.print()}>
               <Icon name="receipt" size={18} /> Imprimir pedido
             </button>
@@ -235,6 +258,17 @@ export default function FulfillmentPage({ tenant, user, navigate, orderId, baseP
                 <dd>{order.delivery_reference}</dd>
               </div>
             </dl>
+            {order.delivery_lat != null && order.delivery_lng != null && (
+              <div className="detail-location">
+                <h3 className="detail-location-title">
+                  <Icon name="pin" size={16} /> Ubicación del cliente
+                </h3>
+                <LocationPicker
+                  readOnly
+                  value={{ lat: order.delivery_lat, lng: order.delivery_lng }}
+                />
+              </div>
+            )}
           </div>
         </section>
 
@@ -327,15 +361,64 @@ export default function FulfillmentPage({ tenant, user, navigate, orderId, baseP
                 })}
               </ol>
 
-              {order.next_status ? (
-                <button
-                  className="button button-primary detail-advance"
-                  onClick={advanceDetail}
-                  disabled={busy}
-                >
-                  <Icon name="check" size={18} />
-                  {busy ? "Actualizando…" : nextActionLabel[order.next_status]}
-                </button>
+              {order.courier && (
+                <div className="detail-courier">
+                  <span className="detail-field-label">Repartidor asignado</span>
+                  <div className="detail-courier-name">
+                    <Icon name="user" size={16} /> {order.courier.name}
+                  </div>
+                </div>
+              )}
+
+              {order.next_status === "on_way" ? (
+                <div className="detail-assign">
+                  <label
+                    className="detail-field-label"
+                    htmlFor="courier-select"
+                  >
+                    Asignar repartidor
+                  </label>
+                  <div
+                    className={`field-control ${courierError ? "field-invalid" : ""}`}
+                  >
+                    <select
+                      id="courier-select"
+                      value={courierId}
+                      onChange={(event) => {
+                        setCourierId(event.target.value);
+                        setCourierError("");
+                      }}
+                      disabled={busy || !couriers.length}
+                    >
+                      <option value="">
+                        {couriers.length
+                          ? "Selecciona un repartidor…"
+                          : "No hay repartidores disponibles"}
+                      </option>
+                      {couriers.map((courier) => (
+                        <option key={courier.id} value={courier.id}>
+                          {courier.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {courierError && (
+                    <p className="field-error">{courierError}</p>
+                  )}
+                  <button
+                    className="button button-primary detail-advance"
+                    onClick={advanceDetail}
+                    disabled={busy || !couriers.length}
+                  >
+                    <Icon name="truck" size={18} />
+                    {busy ? "Enviando…" : "Asignar y marcar en camino"}
+                  </button>
+                </div>
+              ) : order.next_status === "delivered" ? (
+                <p className="detail-done-note">
+                  <Icon name="truck" size={16} /> En camino. La entrega la
+                  confirma el repartidor asignado.
+                </p>
               ) : (
                 <p className="detail-done-note">
                   <Icon name="check" size={16} /> Este pedido ya fue entregado.

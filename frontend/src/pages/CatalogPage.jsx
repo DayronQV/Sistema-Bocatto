@@ -69,7 +69,6 @@ export default function CatalogPage({ tenant, user, navigate, cart }) {
   const [detail, setDetail] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [retry, setRetry] = useState(0);
-  const bocatto = tenant.slug === "bocatto";
   const currentCategory = categories.find(
     (category) => String(category.id) === String(filters.category_id),
   );
@@ -147,31 +146,42 @@ export default function CatalogPage({ tenant, user, navigate, cart }) {
     setMenuOpen(false);
   };
 
+  // La búsqueda va en el encabezado azul de la tienda; el cliente con sesión (sin ese encabezado) la
+  // conserva sobre el contenido.
+  const searchControls = (
+    <>
+      <button
+        className="menu-button catalog-mobile-filter"
+        onClick={() => setMenuOpen(!menuOpen)}
+        aria-expanded={menuOpen}
+        aria-controls="catalog-sidebar"
+        aria-label="Mostrar categorías"
+      >
+        <Icon name="grid" />
+      </button>
+      <label className="catalog-search">
+        <Icon name="search" />
+        <input
+          aria-label="Buscar productos"
+          type="search"
+          placeholder="Buscar productos..."
+          value={filters.q}
+          onChange={(event) => filter("q", event.target.value)}
+          maxLength={100}
+        />
+      </label>
+    </>
+  );
+
   return (
-    <div className="storefront" data-brand={bocatto ? "bocatto" : "generic"}>
-      <ShopHeader {...{ tenant, user, navigate, cart }} />
-      <div className="menu-searchbar">
-        <button
-          className="menu-button catalog-mobile-filter"
-          onClick={() => setMenuOpen(!menuOpen)}
-          aria-expanded={menuOpen}
-          aria-controls="catalog-sidebar"
-          aria-label="Mostrar categorías"
-        >
-          <Icon name="grid" />
-        </button>
-        <label className="catalog-search">
-          <Icon name="search" />
-          <input
-            aria-label="Buscar productos"
-            type="search"
-            placeholder="Buscar productos..."
-            value={filters.q}
-            onChange={(event) => filter("q", event.target.value)}
-            maxLength={100}
-          />
-        </label>
-      </div>
+    <div className="storefront" data-brand="generic">
+      <ShopHeader
+        {...{ tenant, user, navigate, cart }}
+        search={searchControls}
+      />
+      {user?.role === "customer" && (
+        <div className="menu-searchbar">{searchControls}</div>
+      )}
 
       {cart.error && (
         <div className="shopping-catalog-alert alert alert-error" role="alert">
@@ -262,14 +272,10 @@ export default function CatalogPage({ tenant, user, navigate, cart }) {
           <p className="catalog-currency">Todos los precios están en USD.</p>
         </aside>
         <Content className="catalog-main">
-          <section className={`catalog-hero ${bocatto ? "" : "generic-hero"}`}>
+          <section className="catalog-hero generic-hero">
             <div>
               <span className="eyebrow">HECHO PARA DISFRUTAR</span>
-              <h2>
-                {bocatto
-                  ? "¡Tu próximo antojo está aquí!"
-                  : `Descubre ${tenant.name}`}
-              </h2>
+              <h2>Descubre {tenant.name}</h2>
               <p>
                 El sabor que te encanta,
                 <br />
@@ -279,12 +285,6 @@ export default function CatalogPage({ tenant, user, navigate, cart }) {
                 Explora nuestro menú <Icon name="arrow" size={20} />
               </a>
             </div>
-            {bocatto && (
-              <img
-                src="/brands/bocatto/menu-burger.png"
-                alt="Hamburguesa doble de BOCATTO"
-              />
-            )}
             <span className="hero-decoration" aria-hidden="true" />
           </section>
           <div className="category-cards" aria-label="Categorías del menú">
@@ -416,7 +416,7 @@ export default function CatalogPage({ tenant, user, navigate, cart }) {
                             }
                             onClick={() =>
                               cart.allowed
-                                ? cart.add(product.id).catch(() => {})
+                                ? cart.add(product.id, product).catch(() => {})
                                 : openProduct(product)
                             }
                           >

@@ -1,45 +1,37 @@
 import Icon from "./Icon";
 
-export default function AuthLayout({ tenant, children }) {
-  const bocatto = tenant.slug === "bocatto";
-
+// BOCATTO identifica a la plataforma; las cuentas pertenecen a cada negocio.
+export default function AuthLayout({ children }) {
   return (
-    <main className="auth-page" data-brand={bocatto ? "bocatto" : "generic"}>
-      <div className="auth-orb auth-orb-top" />
-      <div className="auth-orb auth-orb-bottom" />
-      <section className="auth-card">
-        <aside
-          className={`auth-art ${bocatto ? "bocatto-art" : "generic-art"}`}
-          aria-label={tenant.name}
-        >
-          {bocatto ? (
-            <img
-              src="/brands/bocatto/auth-art.png"
-              alt="BOCATTO. Tu comida rápida, a un solo clic. Hamburguesa, papas y bebida."
-            />
-          ) : (
-            <div className="generic-art-content">
-              <Icon name="shield" size={64} />
-              <h2>{tenant.name}</h2>
-              <p>
-                Tu negocio.
-                <br />
-                Tu cuenta.
-                <br />
-                Todo en un solo lugar.
-              </p>
-            </div>
-          )}
+    <main className="saas-auth">
+      <div className="saas-orb saas-orb-top" aria-hidden="true" />
+      <div className="saas-orb saas-orb-bottom" aria-hidden="true" />
+      <section className="saas-card" aria-label="Acceso a BOCATTO">
+        <aside className="saas-art" aria-label="BOCATTO, plataforma para negocios">
+          <div className="saas-logo">
+            <img src="/brands/bocatto/platform-logo.svg" alt="" width="126" height="100" />
+            <strong>BOCATTO</strong>
+            <span aria-hidden="true" />
+          </div>
+          <div className="saas-badge">
+            <Icon name="home" size={31} />
+            <span>Plataforma SaaS para<br />negocios de comida rápida</span>
+          </div>
+          <h2>Gestiona tu negocio<br />de comida rápida<br />en un solo lugar.</h2>
+          <ul className="saas-features">
+            <li><Icon name="burger" />Administra tu catálogo</li>
+            <li><Icon name="cart" />Recibe y gestiona pedidos</li>
+            <li><Icon name="users" />Controla tu equipo de trabajo</li>
+          </ul>
+          <div className="saas-gold-wave" aria-hidden="true" />
+          <img className="saas-food" src="/brands/bocatto/menu-burger.png" alt="" width="1280" height="1280" />
         </aside>
-        <div className="auth-form-panel">
-          <div className="auth-mobile-brand">{tenant.name}</div>
+        <div className="saas-form-panel">
+          <div className="saas-mobile-brand"><img src="/brands/bocatto/platform-logo.svg" alt="" width="48" height="40" />BOCATTO</div>
           {children}
         </div>
       </section>
-      <p className="auth-bottom-note">
-        <Icon name="shield" size={15} /> Un acceso seguro, exclusivo para{" "}
-        {tenant.name}.
-      </p>
+      <p className="saas-bottom-note"><Icon name="burger" size={23} /><span><strong>BOCATTO</strong> – Plataforma SaaS para negocios de comida rápida</span></p>
     </main>
   );
 }

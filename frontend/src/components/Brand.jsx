@@ -1,13 +1,13 @@
-import Icon from "./Icon";
+import SecureImage from "./SecureImage";
 
-// La marca de BOCATTO aparece únicamente en su propio negocio.
+// Cada negocio (tenant) se muestra con su propio nombre; BOCATTO es la plataforma, no un negocio.
 export default function Brand({ tenant, large = false }) {
-  const bocatto = tenant.slug === "bocatto";
   return (
     <span className={`business-brand ${large ? "brand-large" : ""}`}>
-      {bocatto && <Icon name="chef" size={large ? 54 : 34} />}
+      {tenant.logo_url && (
+        <SecureImage className="business-logo" src={tenant.logo_url} alt="" />
+      )}
       <strong>{tenant.name}</strong>
-      {large && bocatto && <span className="brand-swoosh" />}
     </span>
   );
 }

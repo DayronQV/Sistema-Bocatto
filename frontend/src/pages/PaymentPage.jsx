@@ -9,13 +9,12 @@ import { api } from "../services/api";
 
 const messages = {
   insufficient_balance:
-    "La tarjeta de prueba no tiene saldo suficiente. Elige otra tarjeta ficticia.",
-  expired_card: "La tarjeta de prueba está vencida.",
-  inactive_card: "La tarjeta de prueba está deshabilitada.",
-  invalid_details:
-    "El titular, el vencimiento o el CVV no coinciden con la tarjeta de prueba.",
+    "La tarjeta no tiene saldo suficiente. Intenta con otra tarjeta.",
+  expired_card: "La tarjeta está vencida.",
+  inactive_card: "La tarjeta está deshabilitada.",
+  invalid_details: "El titular, el vencimiento o el CVV no coinciden.",
   unknown_card:
-    "Esta tarjeta no está habilitada para el simulador. Usa una de las tarjetas ficticias de BOCATTO.",
+    "No pudimos procesar esta tarjeta. Verifica los datos e intenta nuevamente.",
 };
 
 // El formulario conserva datos solo en memoria mientras se confirma el resultado.
@@ -64,17 +63,6 @@ export default function PaymentPage({ tenant, user, navigate, cart, orderId }) {
       [event.target.name]: event.target.value,
     }));
   }
-  function useDemo(card) {
-    key.current = crypto.randomUUID();
-    setValues({
-      card_number: "900000000000" + card.last_four,
-      holder_name: card.holder_name,
-      expiry: card.expiry,
-      cvv: "123",
-    });
-    setError("");
-    setErrors({});
-  }
   async function edit() {
     try {
       await cart.reopen();
@@ -104,7 +92,7 @@ export default function PaymentPage({ tenant, user, navigate, cart, orderId }) {
       } else
         setError(
           messages[result.attempt.result_code] ||
-            "El simulador rechazó este intento.",
+            "No pudimos procesar el pago. Intenta nuevamente.",
         );
     } catch (err) {
       setErrors(err.errors || {});
@@ -133,14 +121,14 @@ export default function PaymentPage({ tenant, user, navigate, cart, orderId }) {
   return (
     <div
       className="shopping-page"
-      data-brand={tenant.slug === "bocatto" ? "bocatto" : "generic"}
+      data-brand="generic"
     >
       <ShopHeader {...{ tenant, user, navigate, cart }} active="checkout" />
       <section className="shopping-container">
         <ShoppingSteps />
         {loading ? (
           <div className="catalog-loading" role="status">
-            Preparando el pago de prueba…
+            Preparando el pago…
           </div>
         ) : !order ? (
           <div className="alert alert-error" role="alert">
@@ -151,7 +139,7 @@ export default function PaymentPage({ tenant, user, navigate, cart, orderId }) {
             <header className="payment-heading">
               <span className="eyebrow">ÚLTIMO PASO · PEDIDO #{order.id}</span>
               <h1>Completa tu compra</h1>
-              <p>Revisa tus datos y paga con una tarjeta ficticia.</p>
+              <p>Revisa tus datos y completa tu pago.</p>
             </header>
             {error && (
               <div className="alert alert-error" role="alert">
@@ -202,16 +190,6 @@ export default function PaymentPage({ tenant, user, navigate, cart, orderId }) {
                   <h2>
                     <Icon name="card" size={29} /> Método de pago
                   </h2>
-                  <div className="simulation-notice">
-                    <Icon name="info" />
-                    <div>
-                      <strong>Simulación académica · sin dinero real</strong>
-                      <p>
-                        Utiliza únicamente las tarjetas de prueba. No ingreses
-                        datos bancarios reales.
-                      </p>
-                    </div>
-                  </div>
                   {order.payment_status === "paid" ? (
                     <div className="payment-blocked">
                       <h3>Este pedido ya está pagado</h3>
@@ -238,28 +216,28 @@ export default function PaymentPage({ tenant, user, navigate, cart, orderId }) {
                     </div>
                   ) : (
                     <form
-                      id="demo-payment"
+                      id="payment-form"
                       onSubmit={submit}
                       className="payment-form"
                       autoComplete="off"
                     >
                       <div className="payment-method-label">
                         <Icon name="card" />
-                        <strong>Tarjeta ficticia de BOCATTO</strong>
-                        <span>DEMO</span>
+                        <strong>Tarjeta de crédito o débito</strong>
                       </div>
                       <div className="payment-field-grid">
                         <div className="payment-number">
                           <Field
-                            label="Número de tarjeta ficticia"
+                            label="Número de tarjeta"
                             name="card_number"
                             value={values.card_number}
                             onChange={update}
                             required
+                            autoComplete="off"
                             inputMode="numeric"
                             maxLength={19}
                             pattern="[0-9 ]{16,19}"
-                            placeholder="9000 0000 0000 0001"
+                            placeholder="1234 5678 9012 3456"
                             error={errors.card_number}
                             disabled={busy}
                           />
@@ -270,6 +248,7 @@ export default function PaymentPage({ tenant, user, navigate, cart, orderId }) {
                           value={values.expiry}
                           onChange={update}
                           required
+                          autoComplete="off"
                           inputMode="numeric"
                           maxLength={5}
                           pattern="(0[1-9]|1[0-2])/[0-9]{2}"
@@ -278,7 +257,7 @@ export default function PaymentPage({ tenant, user, navigate, cart, orderId }) {
                           disabled={busy}
                         />
                         <div className="field">
-                          <label htmlFor="cvv">CVV ficticio</label>
+                          <label htmlFor="cvv">CVV</label>
                           <div className="field-control">
                             <input
                               id="cvv"
@@ -306,13 +285,14 @@ export default function PaymentPage({ tenant, user, navigate, cart, orderId }) {
                         </div>
                         <div className="payment-holder">
                           <Field
-                            label="Titular ficticio"
+                            label="Titular de la tarjeta"
                             name="holder_name"
                             value={values.holder_name}
                             onChange={update}
                             required
+                            autoComplete="off"
                             maxLength={150}
-                            placeholder="CLIENTE DE PRUEBA"
+                            placeholder="Nombre como aparece en la tarjeta"
                             error={errors.holder_name}
                             disabled={busy}
                           />
@@ -325,42 +305,9 @@ export default function PaymentPage({ tenant, user, navigate, cart, orderId }) {
                       </p>
                     </form>
                   )}
-                  {cards.length > 0 && payable && (
-                    <details className="demo-fixtures">
-                      <summary>
-                        Ver tarjetas ficticias disponibles para practicar
-                      </summary>
-                      <p>
-                        BOCATTO tiene 10 tarjetas compartidas: 5 con saldo
-                        inicial de $100 y 5 con saldo inicial de $0. El saldo
-                        disminuye al pagar y no se repone al recargar.
-                      </p>
-                      <div>
-                        {cards.map((card) => (
-                          <button
-                            type="button"
-                            disabled={busy || !card.is_active}
-                            key={card.last_four}
-                            onClick={() => useDemo(card)}
-                          >
-                            <span>
-                              <Icon name="card" size={18} /> DEMO ·{" "}
-                              {card.last_four}
-                            </span>
-                            <b>{money(card.balance)}</b>
-                            <small>Usar tarjeta</small>
-                          </button>
-                        ))}
-                      </div>
-                      <p>
-                        Titular: CLIENTE DE PRUEBA · Vence: 12/35 · CVV de
-                        prueba: 123
-                      </p>
-                    </details>
-                  )}
                   {!cards.length && (
                     <p className="alert alert-info">
-                      Este negocio no tiene tarjetas ficticias habilitadas.
+                      No hay un método de pago disponible por el momento.
                     </p>
                   )}
                 </section>
@@ -402,7 +349,7 @@ export default function PaymentPage({ tenant, user, navigate, cart, orderId }) {
                 {payable && (
                   <button
                     type="submit"
-                    form="demo-payment"
+                    form="payment-form"
                     className="button button-primary cart-checkout"
                     disabled={
                       busy ||
@@ -415,15 +362,17 @@ export default function PaymentPage({ tenant, user, navigate, cart, orderId }) {
                   </button>
                 )}
                 <p className="checkout-security">
-                  <Icon name="shield" /> Solo saldo ficticio · validación en el
+                  <Icon name="shield" /> Pago protegido · validación en el
                   servidor
                 </p>
-                <button
-                  className="continue-shopping"
-                  onClick={() => navigate("/pedidos/" + orderId)}
-                >
-                  Ver pedido
-                </button>
+                {order.payment_status === "paid" && (
+                  <button
+                    className="continue-shopping"
+                    onClick={() => navigate("/pedidos/" + orderId)}
+                  >
+                    Ver pedido
+                  </button>
+                )}
               </aside>
             </div>
           </>
