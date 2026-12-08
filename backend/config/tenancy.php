@@ -17,5 +17,7 @@ return [
         'api',
         'admin',
         'app',
+        // BOCATTO es la plataforma (el SaaS), no un negocio: su slug no puede pertenecer a ningún tenant.
+        'bocatto',
     ],
 ];

@@ -9,11 +9,17 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** Representa un negocio independiente de la plataforma. */
-#[Fillable(['name', 'slug'])]
+#[Fillable(['name', 'slug', 'tax_id', 'contact_email', 'contact_phone', 'address', 'city'])]
 class Tenant extends Model
 {
     /** @use HasFactory<TenantFactory> */
     use HasFactory;
+
+    /** @return array<string, string> */
+    protected function casts(): array
+    {
+        return ['is_active' => 'boolean'];
+    }
 
     /** Obtiene las cuentas que pertenecen a este negocio. */
     public function users(): HasMany

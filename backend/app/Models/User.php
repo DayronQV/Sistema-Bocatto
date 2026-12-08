@@ -13,16 +13,29 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Laravel\Sanctum\HasApiTokens;
 
 /** Representa una cuenta; su negocio y sus permisos se asignan desde el backend. */
 #[Fillable(['name', 'email', 'password'])]
 #[Hidden(['password', 'remember_token', 'auth_version'])]
 class User extends Authenticatable
 {
-    public const STAFF_ROLES = ['admin', 'dispatcher'];
+    /** Roles del personal que el administrador gestiona desde Usuarios. */
+    public const STAFF_ROLES = ['admin', 'dispatcher', 'delivery'];
+
+    /** Roles que administran la atención del negocio (ven y avanzan los pedidos pagados). */
+    public const FULFILLMENT_ROLES = ['admin', 'dispatcher'];
 
     /** @use HasFactory<UserFactory> */
-    use BelongsToTenant, HasFactory, Notifiable;
+    use BelongsToTenant, HasApiTokens, HasFactory, Notifiable;
+
+    /** Versión de acceso con la que se emitió el token de esta solicitud; -1 si no hay un token propio. */
+    public function tokenAuthVersion(): int
+    {
+        $token = $this->currentAccessToken();
+
+        return $token instanceof PersonalAccessToken ? (int) $token->auth_version : -1;
+    }
 
     /** Obtiene el negocio al que pertenece esta cuenta. */
     public function tenant(): BelongsTo

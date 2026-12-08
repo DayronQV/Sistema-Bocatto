@@ -10,57 +10,58 @@ use App\Http\Resources\UserResource;
 use App\Models\Cart;
 use App\Models\Order;
 use App\Models\User;
+use App\Services\AccessTokens;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
-/** Gestiona el acceso de las cuentas dentro del negocio identificado. */
+/** Gestiona el acceso de las cuentas dentro del negocio identificado mediante tokens Bearer (Sanctum). */
 class AuthController extends Controller
 {
-    /** Entrega el token CSRF asociado a la sesión del navegador. */
-    public function csrf(Request $request): JsonResponse
-    {
-        return response()->json(['data' => ['csrf_token' => $request->session()->token()]])
-            ->header('Cache-Control', 'no-store');
-    }
+    private static ?string $timingPad = null;
+
+    public function __construct(private readonly AccessTokens $tokens) {}
 
     public function login(LoginRequest $request): JsonResponse
     {
-        $guard = Auth::guard('web');
-        $guard->logoutCurrentDevice();
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
-        $guard->setRememberDuration(60 * 24 * 30);
+        $user = $this->authenticate($request->validated('email'), $request->validated('password'));
 
-        if (! $guard->attempt([
-            'email' => $request->validated('email'),
-            'password' => $request->validated('password'),
-            'is_active' => true,
-        ], $request->boolean('remember'))) {
+        return $this->tokens->respond($user, new UserResource($user), $request->boolean('remember'));
+    }
+
+    /**
+     * Comprueba las credenciales de una cuenta activa del negocio actual (y, si se indica, de ciertos roles).
+     * Siempre calcula un hash para que el tiempo de respuesta no revele si el correo existe.
+     *
+     * @param  list<string>|null  $roles
+     */
+    public function authenticate(string $email, string $password, ?array $roles = null): User
+    {
+        $user = User::query()
+            ->where('email', mb_strtolower(trim($email)))
+            ->where('is_active', true)
+            ->when($roles !== null, fn ($query) => $query->whereIn('role', $roles))
+            ->first();
+
+        $valid = Hash::check($password, $user?->password ?? (self::$timingPad ??= Hash::make('relleno-de-tiempo')));
+
+        if ($user === null || ! $valid) {
             throw ValidationException::withMessages([
                 'email' => 'El correo o la contraseña no son correctos.',
             ]);
         }
 
-        $user = $guard->user();
-        $this->refreshSession($request, $user);
-
-        return (new UserResource($user))->response()->header('Cache-Control', 'no-store, private');
+        return $user;
     }
 
     /** El registro público siempre crea un cliente, nunca una cuenta del personal. */
     public function register(CreateAccountRequest $request): JsonResponse
     {
-        if (Auth::check()) {
-            abort(409, 'Cierra tu sesión antes de registrar otra cuenta.');
-        }
-
         try {
             $user = new User($request->safe()->only(['name', 'email', 'password']));
             $user->role = 'customer';
@@ -75,11 +76,7 @@ class AuthController extends Controller
             throw ValidationException::withMessages(['email' => 'El correo ya está registrado en este negocio.']);
         }
 
-        Auth::login($user);
-        $this->refreshSession($request, $user);
-
-        return (new UserResource($user))->response()->setStatusCode(201)
-            ->header('Cache-Control', 'no-store, private');
+        return $this->tokens->respond($user, new UserResource($user), false, 201);
     }
 
     public function me(Request $request): UserResource
@@ -117,9 +114,8 @@ class AuthController extends Controller
             throw ValidationException::withMessages(['email' => 'El correo ya está registrado en este negocio.']);
         }
 
-        Auth::guard('web')->setUser($user);
         if ($user->wasChanged('email')) {
-            $this->refreshSession($request, $user);
+            $this->tokens->rotate($request->user(), $user);
         }
 
         return (new UserResource($user))->response()->header('Cache-Control', 'no-store, private');
@@ -128,13 +124,8 @@ class AuthController extends Controller
     public function logout(Request $request): JsonResponse
     {
         $user = $request->user();
-        if ($user !== null) {
-            $this->discardUnpaidSelection($user);
-        }
-
-        Auth::logout();
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
+        $this->discardUnpaidSelection($user);
+        $this->tokens->revokeCurrent($user);
 
         return response()->json(['data' => ['message' => 'Sesión cerrada correctamente.']]);
     }
@@ -172,7 +163,7 @@ class AuthController extends Controller
         });
     }
 
-    /** Cambia la propia clave y revoca las demás sesiones de esa cuenta. */
+    /** Cambia la propia clave y revoca los demás tokens de esa cuenta. */
     public function changePassword(ChangePasswordRequest $request): JsonResponse
     {
         $user = DB::transaction(function () use ($request): User {
@@ -190,17 +181,8 @@ class AuthController extends Controller
             return $user;
         });
 
-        Auth::guard('web')->setUser($user);
-        $this->refreshSession($request, $user);
+        $this->tokens->rotate($request->user(), $user);
 
         return response()->json(['data' => ['message' => 'Contraseña actualizada correctamente.']]);
-    }
-
-    /** Renueva el identificador para impedir que se reutilice una sesión anterior. */
-    private function refreshSession(Request $request, User $user): void
-    {
-        $request->session()->regenerate();
-        $request->session()->put('auth_version', $user->auth_version);
-        $request->session()->put('password_hash_web', Auth::guard('web')->hashPasswordForCookie($user->password));
     }
 }

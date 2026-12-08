@@ -46,6 +46,10 @@ class ResolveTenant
             abort(404, 'Negocio no encontrado.');
         }
 
+        if (! $tenant->is_active) {
+            abort(403, 'Este negocio no está disponible por el momento.');
+        }
+
         $request->attributes->set('tenant', $tenant);
         $this->context->set($tenant);
 

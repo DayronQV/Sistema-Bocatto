@@ -52,6 +52,6 @@ abstract class AccountRequest extends FormRequest
 
     protected function currentPasswordRules(): array
     {
-        return ['bail', 'required', 'string', $this->passwordSafety(), 'current_password:web'];
+        return ['bail', 'required', 'string', $this->passwordSafety(), 'current_password:sanctum'];
     }
 }
