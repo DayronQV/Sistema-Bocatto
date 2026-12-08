@@ -101,7 +101,7 @@ Las pruebas y la seguridad se incorporarán en cada fase, no únicamente en F08.
 
 **Actividades:**
 - Implementar carrito por negocio, con selección de varios productos, edición de cantidades, eliminación, subtotal y total. Permitir seguir comprando y acceder a una pantalla de carrito independiente.
-- Exigir sesión para catálogo y carrito. Conservar un único carrito por cuenta y negocio al cerrar y volver a iniciar sesión. No crear selecciones anónimas ni ofrecer elección o mezcla de carritos. Impedir el acceso a carritos ajenos.
+- Catálogo público; carrito del servidor solo con sesión de cliente (el visitante arma uno local que se pasa al iniciar sesión; ver Docs/DECISIONS.md, «Acceso al catálogo»). Conservar un único carrito por cuenta y negocio. Impedir el acceso a carritos ajenos.
 - Crear la pantalla de checkout con los datos del cliente y entrega definidos para esta fase, además del resumen del pedido. El envío cuesta USD 0,00; no emitir facturas. El formulario de tarjeta de prueba se completa e integra en F06.
 - Crear las migraciones y modelos de pedidos, detalles y datos asociados conforme a `DATABASE.md`. Validar precios, cantidades, disponibilidad y pertenencia al negocio en el servidor; si cambian precios o disponibilidad, solicitar una nueva confirmación.
 - Registrar el pedido pendiente de pago, con precios y datos históricos. Aplicar transacciones y mecanismos de idempotencia para no duplicar pedidos; no habilitar atención ni declarar pagos aprobados en esta fase.

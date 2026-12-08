@@ -77,14 +77,15 @@ dentro de Docker, conservando el host solicitado. El navegador consulta
 Compose ya define el destino interno del proxy; no hace falta crear ese archivo
 para el entorno Docker. Las variables `VITE_*` son públicas: no contienen secretos.
 
-La API pública no requiere autenticación. Las rutas privadas utilizan sesiones
-de Laravel y cookies HttpOnly limitadas al host, con SameSite=Lax. Antes de
-la primera escritura, React consulta `GET /api/auth/csrf`, conserva el token solo
-en memoria y lo envía en `X-CSRF-TOKEN`. Se renueva al autenticar, cerrar sesión
-o cambiar la contraseña; un rechazo CSRF permite renovarlo y reintentar una vez.
-No se utilizan JWT ni credenciales en localStorage. El proxy
-mantiene frontend y API en el mismo origen; en producción se conserva esta
-organización con HTTPS y cookies Secure. CORS no permite otros orígenes.
+La API pública no requiere autenticación. Las rutas privadas usan **tokens Bearer
+de Laravel Sanctum** (API sin estado, sin sesiones ni cookies): `POST /api/auth/login`
+devuelve `meta.token` y React lo envía en `Authorization: Bearer ...`. Cada token
+guarda el `tenant_id` de su cuenta y el middleware lo lee para fijar el negocio antes
+de autenticar; un token no sirve en otro negocio. Los tokens vencen (8 horas;
+30 días con «mantener sesión»), se revocan al cerrar sesión y al cambiar rol,
+correo, estado o contraseña. Al no haber cookies no hay CSRF. El token se guarda
+en `localStorage`; las imágenes protegidas se descargan con el token y se muestran
+con URL locales. CORS no permite otros orígenes; en producción usar HTTPS.
 
 ## Archivos principales
 
@@ -95,9 +96,8 @@ organización con HTTPS y cookies Secure. CORS no permite otros orígenes.
 - `backend/app/Tenancy/TenantContext.php`: conserva y restaura el negocio actual.
 - `backend/app/Tenancy/TenantBuilder.php`: filtra consultas y comprueba escrituras por negocio.
 - `backend/app/Models/Concerns/BelongsToTenant.php`: protege la pertenencia de los modelos comerciales.
-- `backend/database/seeders/TenantSeeder.php`: datos iniciales de negocios y administradores.
-- `backend/database/seeders/DatabaseSeeder.php`: ejecuta la carga de los seeders.
-- `backend/database/seeders/CatalogSeeder.php`: menús ficticios separados por negocio.
+- `backend/database/seeders/DatabaseSeeder.php`: vacío a propósito; no precarga negocios ni cuentas.
+- `backend/database/seeders/assets/bocatto/`: imágenes de ejemplo de productos (hamburguesa, pizza, salchipapas y bebida).
 - `backend/app/Http/Controllers/CatalogController.php`: consulta del menú con sesión activa.
 - `backend/app/Services/CatalogImages.php`: almacenamiento y lectura de imágenes por negocio.
 - `backend/app/Http/Controllers/AuthController.php`: sesión, registro y contraseña propia.
@@ -176,11 +176,10 @@ En producción se debe servir `frontend/dist/` con un servidor web y reenviar
 
 ## Acceso y cuentas
 
-Abrir [Login BOCATTO](http://bocatto.localhost:5173/login) o
-[Login del segundo negocio](http://otro-local.localhost:5173/login).
+El acceso de cada negocio está en su subdominio: `http://{slug}.localhost:5173/login`.
 El registro público en `/registro` crea únicamente clientes del negocio actual.
 Las cuentas autenticadas acceden a `/cuenta` y pueden cambiar su contraseña
-confirmando la actual. «Mantener sesión iniciada» usa una cookie de 30 días.
+confirmando la actual. «Mantener sesión iniciada» emite un token de 30 días (en lugar de 8 horas).
 
 El perfil de la barra superior despliega **Mi cuenta** y **Cerrar sesión**.
 Al iniciar sesión normalmente, los clientes entran a **Catálogo**, la primera
@@ -206,9 +205,9 @@ Cada persona cambia su propia contraseña
 desde **Mi cuenta**, confirmando la actual. No hay restablecimiento de contraseñas
 de otras cuentas, recuperación pública, correos, acceso con Google ni registro de negocios.
 
-Cambiar el rol, el correo o el estado de una cuenta del personal revoca las sesiones
-y cookies recordatorias anteriores de esa cuenta.
-Cambiar la contraseña propia conserva solo la sesión actual. El servidor valida
+Cambiar el rol, el correo o el estado de una cuenta del personal revoca los tokens
+anteriores de esa cuenta.
+Cambiar la contraseña propia conserva solo el token actual. El servidor valida
 permisos y pertenencia; ocultar botones en React no sustituye esos controles.
 
 El recurso gráfico de BOCATTO se guarda en
@@ -217,15 +216,16 @@ Solo se muestra en ese negocio; los demás utilizan una presentación genérica.
 
 | Método y ruta bajo `/api` | Acceso |
 | --- | --- |
-| `GET /auth/csrf` | Sesión y token CSRF del negocio |
-| `POST /auth/login`, `POST /auth/register` | Público, con CSRF y límite de intentos |
+| `POST /auth/login`, `POST /auth/register` | Público, con límite de intentos; devuelven el token Bearer en `meta.token` |
 | `GET /auth/me`, `POST /auth/logout`, `PUT /auth/password` | Cuenta activa del negocio |
+| `POST /auth/handoff` | Dominio central, personal con sesión: entrega el código de un solo uso para continuar en su negocio |
+| `POST /auth/exchange` | Subdominio del negocio: cambia ese código por un token propio (límite de uso) |
 | `PATCH /auth/profile` | Cuenta activa: edita nombre y correo propios; cambiar correo exige contraseña actual |
 | `GET /users`, `POST /users`, `GET /users/{user}`, `PATCH /users/{user}` | Administrador: personal de su negocio con rol Administrador o Despachador |
 
 `GET /api/tenant` devuelve únicamente el nombre y el slug del negocio del host.
-Por ejemplo, `http://bocatto.localhost:5173/api/tenant` requiere un negocio registrado
-con slug `bocatto`. Un subdominio desconocido, reservado o el dominio central
+Por ejemplo, `http://{slug}.localhost:5173/api/tenant` requiere un negocio registrado
+con ese slug. Un subdominio desconocido, reservado o el dominio central
 recibe un error 404 en esta ruta. El contexto del negocio se limpia al terminar
 la solicitud, incluso ante una excepción. `/api/status` sigue disponible sin un negocio.
 
@@ -244,10 +244,13 @@ trabajar explícitamente con un negocio y restaurar el contexto anterior al term
 
 ## Catálogo y administración del menú
 
-El catálogo requiere crear una cuenta e iniciar sesión en el subdominio:
-[BOCATTO](http://bocatto.localhost:5173/) y
-[segundo negocio](http://otro-local.localhost:5173/). Permite buscar por texto,
+El catálogo es público: cualquiera lo abre en el subdominio del negocio,
+`http://{slug}.localhost:5173/`, sin cuenta. Permite buscar por texto,
 filtrar por categoría, precio y disponibilidad, ordenar y consultar el detalle.
+El visitante ve arriba **Iniciar sesión** y **Crear cuenta** (formularios aparte, `/login` y
+`/registro`) y puede armar un carrito: se guarda en su navegador y, al iniciar sesión,
+pasa al carrito real del servidor, que vuelve a validar precios y disponibilidad.
+Comprar (checkout, pagos y pedidos) exige una cuenta de cliente.
 Los precios se presentan en USD. Los productos no disponibles no se pueden seleccionar;
 los productos o categorías desactivados no aparecen en el menú de clientes.
 
@@ -257,9 +260,9 @@ retirar categorías o productos sin borrar sus registros. Los despachadores y
 clientes no pueden administrar el menú. Cada producto debe usar una categoría
 de su negocio; una clave foránea compuesta también lo garantiza en PostgreSQL.
 
-El administrador administra su catálogo desde **Productos** y **Categorías**,
-sin una opción adicional de catálogo en su menú. Al abrir `/` o `/catalogo`
-con esa sesión se muestra el panel vacío; los productos se abren desde su opción.
+El administrador gestiona su catálogo desde **Productos** y **Categorías**; con
+**Abrir tienda** (botón bajo el logotipo del menú lateral) abre `/catalogo` para ver el menú como lo
+ve el cliente, sin poder comprar, y vuelve con **Volver al panel**.
 Los clientes autenticados consultan el catálogo y compran desde su panel.
 
 La disponibilidad es manual, sin inventario. Los controles de promociones,
@@ -274,26 +277,18 @@ Reemplazar o quitar una imagen elimina únicamente el archivo anterior del produ
 
 | Método y ruta bajo `/api` | Acceso |
 | --- | --- |
-| `GET /catalog/categories`, `GET /catalog/products` | Cuenta activa del negocio |
-| `GET /catalog/products/{product}`, `GET /catalog/products/{product}/image` | Cuenta activa y producto visible del negocio |
+| `GET /catalog/categories`, `GET /catalog/products` | Público (con límite de uso), solo lo activo del negocio |
+| `GET /catalog/products/{product}`, `GET /catalog/products/{product}/image` | Público, producto visible del negocio |
 | `GET/POST /admin/categories`, `GET/PATCH /admin/categories/{category}` | Administrador |
 | `GET/POST /admin/products`, `GET/PATCH /admin/products/{product}` | Administrador |
 | `GET /admin/products/{product}/image` | Administrador, incluye productos inactivos |
 
 Los formularios con imagen envían `FormData`; para editar utilizan POST con
-`_method=PATCH` y el token CSRF. Las rutas no permiten borrado físico del catálogo.
+`_method=PATCH` y el token Bearer. Las rutas no permiten borrado físico del catálogo.
 
-Para preparar los menús de demostración con las tablas migradas:
-
-```powershell
-docker compose exec -T app php artisan db:seed --class=CatalogSeeder --no-interaction
-```
-
-`DatabaseSeeder` también carga este seeder después de los negocios. Incluye ocho
-productos de BOCATTO y cuatro del segundo local. Repetirlo conserva los registros
-existentes identificados por categoría y nombre, sus precios, imágenes y estados;
-no elimina productos añadidos. Si se renombra un ejemplo, una carga posterior puede
-volver a crear su nombre original. Estos fixtures solo se cargan en local/testing.
+No hay catálogos precargados: cada negocio crea sus categorías y productos desde
+su panel. Las imágenes de ejemplo se conservan en `backend/database/seeders/assets/bocatto/`
+para reutilizarlas al cargar productos.
 
 Los recursos gráficos del menú se prepararon con la herramienta integrada `imagegen`,
 tomando las referencias como guía. Los PNG están en
@@ -312,7 +307,7 @@ masivas sin comprobaciones, como `upsert`, no están habilitadas para estos mode
 El SQL directo (`DB::table`, `getQuery()` o conexiones de base de datos) queda fuera
 de las garantías de Eloquent y no debe usarse para operaciones comerciales.
 La autenticación, los roles y las policies validan también la propiedad de los
-recursos. Las pruebas verifican CSRF, cookies, sesiones simultáneas y accesos cruzados.
+recursos. Las pruebas verifican tokens (vencimiento, revocación, otro negocio), tokens simultáneos y accesos cruzados.
 
 ## Carrito, checkout y pedidos
 
@@ -348,10 +343,11 @@ no puede pagarse en el simulador.
 | Método y ruta bajo `/api` | Acceso |
 | --- | --- |
 | `GET /cart` | Cliente activo del negocio |
-| `POST /cart/items`, `PATCH/DELETE /cart/items/{product}` | Carrito propio, con CSRF y revisión |
+| `POST /cart/items`, `PATCH/DELETE /cart/items/{product}` | Carrito propio, con revisión |
 | `POST /cart/reopen` | Cliente: abre edición del pendiente actual |
 | `GET /orders`, `GET /orders/{order}` | Cliente: solo sus pedidos |
-| `POST /orders` | Cliente: registra pendiente, con CSRF y límite de intentos |
+| `GET /orders/{order}/invoice` | Cliente: PDF del comprobante de su pedido pagado |
+| `POST /orders` | Cliente: registra pendiente, con límite de intentos |
 
 Las cuatro migraciones de compras se aplican con el mismo `php artisan migrate`.
 No se crean pedidos ni clientes de ejemplo mediante seeders. Las pruebas PostgreSQL
@@ -392,21 +388,33 @@ corresponden a F07. No hay cancelaciones de pagados ni devoluciones.
 | Método y ruta bajo `/api` | Acceso |
 | --- | --- |
 | `GET /payment-cards` | Cliente activo: referencias enmascaradas y saldo del negocio |
-| `POST /orders/{order}/payments` | Cliente propietario, CSRF, UUID de intento y límite de solicitudes |
+| `POST /orders/{order}/payments` | Cliente propietario, UUID de intento y límite de solicitudes |
 
-`DatabaseSeeder` carga las tarjetas después de los negocios y el catálogo.
-Para cargarlas por separado, con las migraciones aplicadas:
+Las tarjetas de práctica ya no se precargan: se crean por negocio cuando hagan falta.
 
-```powershell
-docker compose exec -T app php artisan db:seed --class=DemoCardSeeder --no-interaction
-```
-
-Repetir el seeder conserva los saldos gastados. No restablece tarjetas existentes.
 Las pruebas incluyen solicitudes repetidas y dos procesos concurrentes sobre un
 mismo pedido o una misma tarjeta en PostgreSQL, con esquemas temporales aislados.
 La suite completa tiene 186 pruebas y 952 comprobaciones correctas. React compila;
 el rechazo, reintento, aprobación, vaciado y confirmación se verificaron en navegador,
 incluidas vistas de escritorio, móvil y tableta.
+
+### Comprobante en PDF y cola de trabajos
+
+Al aprobarse un pago, el pedido responde de inmediato y un trabajo en segundo plano
+(`GenerateInvoice`) genera el comprobante en PDF con Dompdf. El PDF queda en el almacenamiento
+privado del negocio y se descarga con **Descargar comprobante** en el detalle del pedido (cliente,
+administrador y despachador). Es un comprobante informativo, sin validez tributaria.
+
+La cola usa la base de datos (`QUEUE_CONNECTION=database`). Docker Compose incluye el servicio
+`queue`, que ejecuta `php artisan queue:work`; no recarga el código solo, así que tras cambiar un
+trabajo ejecuta:
+
+```powershell
+docker compose restart queue
+```
+
+Si el servicio no estuviera activo, la descarga genera el comprobante en ese momento. Los trabajos
+fallidos quedan en `failed_jobs` y se reintentan hasta 3 veces.
 
 ## Atención y seguimiento de pedidos
 
@@ -435,7 +443,8 @@ abrir su pedido en `/pedidos/{id}`. El administrador crea cuentas de despachador
 | --- | --- |
 | `GET /fulfillment/orders` | Administrador o despachador: pedidos del negocio con filtro, búsqueda y resumen |
 | `GET /fulfillment/orders/{order}` | Administrador o despachador: detalle de un pedido del negocio |
-| `POST /fulfillment/orders/{order}/status` | Administrador o despachador: avanza un paso, con CSRF y límite de solicitudes |
+| `GET /fulfillment/orders/{order}/invoice` | Administrador o despachador: PDF del comprobante de un pedido pagado |
+| `POST /fulfillment/orders/{order}/status` | Administrador o despachador: avanza un paso, con límite de solicitudes |
 
 Las transiciones se limitan a 60 solicitudes por minuto y cuenta. El servidor comprueba
 negocio, rol y estado antes de cada cambio; ocultar botones en React no sustituye esos
@@ -443,56 +452,42 @@ controles. Las pruebas PostgreSQL cubren el flujo, el aislamiento por negocio y 
 ocultamiento de datos fiscales al despachador y los cambios concurrentes. La suite completa
 tiene 224 pruebas correctas. React compila; el flujo se verificó en navegador.
 
-## Datos iniciales de negocios y administradores
+## Datos iniciales
 
-El proveedor define los datos de cada negocio y su administrador en
-`backend/database/seeders/TenantSeeder.php`. Allí se escriben el nombre, slug y los
-datos de la cuenta inicial. `DatabaseSeeder` llama a ese seeder al ejecutar:
+BOCATTO es el nombre de la plataforma (el SaaS), no el de un negocio: su slug `bocatto`
+está reservado en `backend/config/tenancy.php` y ningún negocio puede usarlo.
+`DatabaseSeeder` crea al **superadministrador** de la plataforma (`PLATFORM_ADMIN_EMAIL` /
+`PLATFORM_ADMIN_PASSWORD`; en local usa `superadmin@bocatto.example` y una contraseña de
+desarrollo definida en el seeder; fuera de local la contraseña es obligatoria por entorno).
+**Solo en local** carga además el negocio de demostración **Fast Food** (`FastFoodSeeder`):
+su logo, 4 categorías, 8 productos con imagen (`backend/database/seeders/assets`), diez
+tarjetas ficticias del simulador de pagos y su administrador
+(`fastfood@gmail.com` / `fastfood123`, solo para desarrollo). Es repetible: no duplica
+datos ni repone saldos. Para recrear el entorno local con esos datos:
 
 ```powershell
-docker compose exec -T app php artisan db:seed --no-interaction
+docker compose exec -T app php artisan migrate:fresh --seed --force
 ```
 
-La carga utiliza los datos del archivo y no hace preguntas en la terminal.
-Crea los negocios y sus administradores en una transacción: si falla un guardado,
-se revierte la carga. Cada administrador queda asociado a su negocio mediante
-`tenant_id`, con rol `admin` y estado activo; la contraseña se almacena como hash.
-Repetir la carga no duplica registros ni restablece contraseñas o estados de cuentas
-existentes. Un correo inicial ocupado por una cuenta que no sea administradora
-provoca un error, sin elevar sus permisos.
-
-Los datos incluidos para la práctica son:
-
-| Negocio de demostración | Slug | Correo del administrador |
-| --- | --- | --- |
-| BOCATTO | `bocatto` | `admin@bocatto.example` |
-| Local de demostración | `otro-local` | `admin@otro-local.example` |
-
-La contraseña ficticia de ambas cuentas es `Demo12345!`. El segundo nombre es
-provisional; su nombre comercial definitivo está por definir. Estos datos de
-demostración solo se cargan en los entornos `local` y `testing`.
-
-Para preparar otros negocios se amplía la lista de datos del seeder, conservando
-la misma lógica y las tablas compartidas. El proveedor entrega a cada dueño su
-dirección de acceso y credenciales por un canal externo. No hay registro público
-de negocios, panel de superadministrador ni módulo de contratos o suscripciones.
-Los clientes se registran dentro de cada negocio; el administrador gestiona
-las cuentas de administradores y despachadores desde Usuarios.
+Eso borra todos los datos locales. Para cargar solo el negocio de demostración sin borrar nada: `php artisan db:seed --class=FastFoodSeeder`.
+No hay registro público de negocios. El superadministrador entra por el mismo login
+central (`http://localhost:5173`) y, desde **Negocios**, registra cada negocio con sus datos
+de contacto, su logo y su primera cuenta administradora, y puede suspenderlo o reactivarlo
+(un negocio suspendido bloquea a su personal y a sus clientes). El código (subdominio) no
+cambia una vez creado. La cuenta del superadministrador vive en la tabla `platform_admins`,
+con su propia guard (`platform`) y sin pertenecer a ningún negocio.
 
 ## Configuración local
 
 | Acceso | Dirección |
 | --- | --- |
-| Frontend central | http://localhost:5173 |
-| Frontend de demostración BOCATTO | http://bocatto.localhost:5173 |
-| Frontend de otro negocio de demostración | http://otro-local.localhost:5173 |
+| Frontend de la plataforma BOCATTO | http://localhost:5173 |
+| Frontend de un negocio | http://{slug-del-negocio}.localhost:5173 |
 | API local | http://localhost:8000/api/status |
 
 El dominio base es `localhost`. La API resuelve los subdominios de los negocios
 registrados. El dominio central muestra el estado de la plataforma; cada
 subdominio tiene su catálogo con sesión, formularios de acceso y páginas privadas según el rol.
-`otro-local` es un identificador de demostración, no el nombre comercial
-definitivo del segundo negocio.
 
 `backend/config/tenancy.php` define el dominio base, los dominios centrales
 y los slugs reservados. Vite admite subdominios `.localhost` y conserva el
@@ -501,9 +496,10 @@ pueden añadirse estas entradas a `C:\Windows\System32\drivers\etc\hosts`
 con un editor abierto como administrador:
 
 ```text
-127.0.0.1 bocatto.localhost
-127.0.0.1 otro-local.localhost
+127.0.0.1 {slug}.localhost
 ```
+
+(una línea por cada negocio, por ejemplo `127.0.0.1 mi-negocio.localhost`).
 
 El idioma principal de Laravel es `es`, con respaldo `en`. Esto selecciona
 traducciones disponibles; los mensajes de validación en español se incorporan
@@ -516,9 +512,9 @@ almacenar instantes; la presentación y las reglas de calendario comercial
 utilizan la zona configurada. No se realiza una conversión automática de
 todas las respuestas por la sola existencia de este archivo.
 
-Las cookies de sesión tienen alcance del host, `HttpOnly` y `SameSite=lax`.
-`backend/config/session.php` fija el dominio en `null` para evitar compartir
-sesiones entre negocios. En producción configurar `SESSION_SECURE_COOKIE=true`.
+La autenticación no usa sesiones ni cookies. Los tokens de Sanctum se configuran en
+`backend/config/sanctum.php` (`SANCTUM_TOKEN_LIFETIME` y `SANCTUM_REMEMBER_LIFETIME`, en
+minutos). En producción servir todo por HTTPS.
 
 Después de editar `.env`, ejecutar:
 

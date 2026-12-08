@@ -12,7 +12,7 @@ Los siguientes puntos afectan al diseño. Las propuestas indicadas no constituye
 | --- | --- |
 | **PV-04: operación y retención.** No existen metas definitivas de carga, conservación ni recuperación. | Dimensionar índices y respaldos con datos representativos. No programar borrados automáticos de pedidos, usuarios o pagos sin esta especificación. |
 
-Las migraciones de `tenants` y `users` definen la pertenencia al negocio y el correo único por tenant. La autenticación utiliza sesiones de Laravel y cookies por host. Cada persona puede cambiar su propia contraseña confirmando la actual. No existe recuperación ni restablecimiento de contraseñas de otras cuentas.
+Las migraciones de `tenants` y `users` definen la pertenencia al negocio y el correo único por tenant. La autenticación utiliza tokens de Laravel Sanctum (`personal_access_tokens`, con `tenant_id` y `auth_version`). Cada persona puede cambiar su propia contraseña confirmando la actual. No existe recuperación ni restablecimiento de contraseñas de otras cuentas.
 
 ## 2. Vista general
 
@@ -142,12 +142,15 @@ Se admiten hasta 50 productos distintos por carrito. Las escrituras validan su r
 | `delivery_address` | `varchar(255)` | Dirección de entrega. |
 | `delivery_reference` | `varchar(255)` | Referencia del domicilio. |
 | `superseded_at` | `timestamptz` NULL | Fecha en que otro pedido confirmado reemplaza este pendiente. No modifica sus datos históricos. |
+| `invoice_number` | `varchar(20)` NULL | Número del comprobante (`F-` + id del pedido con 8 dígitos). Se asigna al generarlo; único por negocio. |
+| `invoice_path` | `varchar(255)` NULL | Ruta privada del PDF (`invoices/{tenant_id}/{número}.pdf`). |
+| `invoice_issued_at` | `timestamptz` NULL | Momento en que se generó el comprobante. |
 
 Unicidades: `(tenant_id, customer_id, checkout_key)` y `(tenant_id, cart_id, cart_revision)`. La primera permite repetir una solicitud; la segunda impide duplicar la compra de la misma selección usando otra clave. El `id` sirve como número de pedido, sin contador adicional por negocio.
 
 Un índice único parcial sobre `(tenant_id, cart_id)` limita a un pendiente vigente por carrito: estados `pending/failed` y `superseded_at IS NULL`. No se almacena ciudad ni tipo de documento porque se utiliza únicamente cédula. El cliente consulta solo sus pedidos; administradores y despachadores no utilizan el checkout de clientes.
 
-Los datos de cliente, entrega e importes constituyen una **instantánea inmutable** de la compra. No se actualizan al editar cuentas o productos. No almacenar subtotal y envío redundantes: el subtotal coincide con `total` y el envío es siempre USD 0,00. No se emite factura.
+Los datos de cliente, entrega e importes constituyen una **instantánea inmutable** de la compra. No se actualizan al editar cuentas o productos. No almacenar subtotal y envío redundantes: el subtotal coincide con `total` y el envío es siempre USD 0,00. El comprobante en PDF es una vista informativa de esa instantánea; no es una factura electrónica autorizada.
 
 ### 4.8. `order_items` — Productos comprados
 
@@ -315,8 +318,8 @@ Bloquear el pedido antes de comprobar la transición e insertar su historial. So
 - Mantener PK simples. Crear FK compuestas con el Schema Builder e índices parciales/CHECK mediante SQL explícito en las migraciones cuando sea necesario.
 - Usar `timestampsTz()`, casts de importes a decimal y transacciones con `lockForUpdate()`. Los índices no sustituyen la lógica de negocio.
 - `tenant_id`, roles privilegiados, precios aplicados y estados financieros se asignan desde servicios confiables, no mediante asignación masiva de peticiones públicas.
-- `sessions` es soporte técnico de Laravel: identifica la cuenta por su ID global, mientras el proveedor Eloquent y el middleware comprueban el tenant, el estado y `auth_version` en cada acceso privado. La cookie de sesión tiene alcance del host. `password_reset_tokens` se conserva de la migración base, sin uso ni endpoints públicos. No utilizar un broker de recuperación que trate el correo como identidad global.
-- Las tablas base de caché y jobs de Laravel no representan módulos de inventario o notificaciones. No agregar colas para funcionalidades excluidas.
+- `personal_access_tokens` (Laravel Sanctum) guarda el hash de cada token de acceso con su cuenta (`tokenable`), el `tenant_id` del negocio (nulo para el superadministrador), la `auth_version` de la cuenta al emitirse, las abilities y el vencimiento. Se consulta antes de conocer el negocio de la solicitud, por eso no usa el filtro por tenant; la cuenta se busca después dentro de su negocio. La tabla `sessions` ya no se usa (la API no tiene sesiones). `password_reset_tokens` se conserva de la migración base, sin uso ni endpoints públicos. No utilizar un broker de recuperación que trate el correo como identidad global.
+- La tabla `jobs` de Laravel respalda la cola de trabajos en segundo plano. Hoy solo se usa para generar el comprobante en PDF de un pedido pagado (`GenerateInvoice`). No agregar colas para funcionalidades excluidas (correo, SMS o notificaciones).
 - Los recursos de API para despachadores exponen solo los detalles del pedido y la entrega necesarios, sin datos fiscales ni hashes del simulador. Registrar otras acciones relevantes de cuentas/catálogo en logs estructurados con tenant, actor, fecha y referencia, sin secretos; retención según PV-04.
 
 ## 9. Comprobaciones del modelo

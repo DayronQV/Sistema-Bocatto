@@ -87,7 +87,7 @@ También se verificó lo siguiente:
 
 Composer se ejecuta en el servicio `app`, para instalar dependencias en el volumen interno. La instalación y los comandos habituales están en [README](../README.md).
 
-Editar archivos PHP no requiere reiniciar el contenedor: OPcache comprueba sus cambios. Si se modifica `backend/.env`, se aplica con:
+Editar archivos PHP no requiere reiniciar el contenedor: OPcache comprueba sus cambios (cada 2 segundos). Si se modifica `backend/.env` o algo dentro de `backend/config/`, se aplica con:
 
 ```powershell
 docker compose restart app
@@ -98,3 +98,24 @@ Esto se debe a que el servidor usa `--no-reload` para permitir los trabajadores.
 ```powershell
 docker compose up -d --build app
 ```
+
+## Segunda ronda: clic inmediato (diciembre de 2026)
+
+**Causa.** `./backend` llega desde Windows por un sistema de archivos lento (9p). En cada solicitud Laravel leía `.env` y unos quince archivos de `config/`, y OPcache comprobaba la fecha de cada archivo PHP (`revalidate_freq=0`). Eso costaba entre 200 y 400 ms por llamada, antes de ejecutar la lógica. Además:
+
+- `ProductsPage` esperaba 220 ms de «antirrebote» aunque no se estuviera escribiendo nada, incluso al abrir la pantalla.
+- Cada pantalla pedía sus datos recién al montarse, tras el clic.
+
+**Cambios.**
+
+| Dónde | Cambio |
+| --- | --- |
+| `docker-compose.yml` (servicio `app`) | Al arrancar genera una caché de configuración dentro del contenedor (`APP_CONFIG_CACHE=/tmp/bocatto-config.php`) y sirve con `php -S` usando `opcache.revalidate_freq=2` y `realpath_cache_ttl=600`. `artisan` y las pruebas no usan esa caché. |
+| `frontend/src/services/api.js` | `prefetch(path)`: respuesta pedida por adelantado, válida 8 s, usada una vez y descartada por cualquier escritura (POST, PATCH, DELETE) o 401. |
+| `frontend/src/components/AppShell.jsx` | Al pasar el cursor, enfocar o presionar un enlace del menú se piden los datos de esa pantalla. |
+| `frontend/src/pages/ProductsPage.jsx` | El antirrebote solo se aplica al escribir una búsqueda. |
+| `frontend/tests/api.test.mjs` | Pruebas del uso único e invalidación de lo pedido por adelantado. |
+
+**Resultado medido (servidor local).** `/api/status`: de 200–400 ms a unos 60–120 ms. Sesión iniciada (`/auth/me`, `/admin/products`): 70–170 ms. El resto del tiempo es PostgreSQL y el propio PHP.
+
+**Límite conocido.** Mientras el código viva en una carpeta de Windows montada en Docker, siempre habrá cierto costo por archivo. Para llegar a ~10–30 ms, el proyecto tendría que estar en el sistema de archivos de WSL2 (por ejemplo `\wsl$\...`).

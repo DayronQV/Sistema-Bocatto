@@ -33,7 +33,7 @@ innecesarios.
 | Comunicación Laravel–React | API REST con respuestas JSON y Fetch |
 | Documento HTML inicial | frontend/index.html |
 | Framework CSS | Tailwind CSS |
-| Seguridad de acceso | Sesiones Laravel por host, CSRF, middleware de cuenta/rol y policies |
+| Seguridad de acceso | Tokens Bearer de Laravel Sanctum (sin estado), tenant desde el token o el subdominio, middleware de cuenta/rol y policies |
 | Compilación de recursos | Vite |
 | Gestor de dependencias PHP | Composer |
 | Gestor de dependencias frontend | NPM |
@@ -70,28 +70,32 @@ en `frontend/src/pages`. `frontend/index.html` y
 se centralizan inicialmente en `frontend/src/services/api.js`.
 Las interacciones locales se gestionan con React.
 
-La API utiliza el guard de sesión de Laravel. Las cookies son HttpOnly,
-SameSite=Lax y exclusivas del host; en producción se usa HTTPS y Secure.
-React carga el token CSRF de la sesión, lo reutiliza solo en memoria y lo
-envía en `X-CSRF-TOKEN` en cada escritura. Las cargas simultáneas comparten
-una consulta; se invalida tras cambios de autenticación y se renueva ante un
-rechazo CSRF, con un solo reintento. No se guardan tokens de acceso en localStorage
-ni se habilita CORS para otros orígenes. Mantener sesión utiliza una cookie
-recordatoria de 30 días.
+La API es sin estado y autentica con **tokens Bearer de Laravel Sanctum** (sin
+sesiones ni cookies, por lo que no hay CSRF). El inicio de sesión devuelve el token
+en `meta.token`; React lo guarda en `localStorage` y lo envía en la cabecera
+`Authorization` (`frontend/src/services/api.js`). Las imágenes protegidas (productos
+y logos) no pueden pedirse con una etiqueta `<img>`: se descargan con el token y se
+muestran con URL locales (`SecureImage`). No se habilita CORS para otros orígenes.
 
-El tenant se resuelve antes de cookies, sesión y resolución de modelos.
-Los middleware comprueban cuenta activa, tenant, versión de acceso y rol;
-`UserPolicy` restringe los recursos administrables. Cambiar el estado, el correo o
-la contraseña de una cuenta incrementa `users.auth_version` y rota el token
-recordatorio. Las sesiones anteriores se rechazan incluso tras reactivar
-la cuenta. Al cambiar la contraseña propia se conserva la sesión actual.
+La tabla `personal_access_tokens` (modelo `App\Models\PersonalAccessToken`) guarda por
+token el `tenant_id` de la cuenta, su `auth_version` al emitirse, las abilities
+(`role:{rol}` o `platform`) y su vencimiento (8 horas; 30 días con «mantener sesión»).
+Solo se almacena el hash del token.
+
+El tenant se resuelve antes de autenticar: por el subdominio (`ResolveTenant`) o, en el
+dominio central, por el `tenant_id` del token (`ResolveCentralTenant`); después
+`auth:sanctum` busca la cuenta dentro de ese negocio. Los middleware comprueban cuenta
+activa, tenant, versión de acceso y rol; `UserPolicy` restringe los recursos
+administrables. Cambiar el estado, el correo o la contraseña de una cuenta incrementa
+`users.auth_version`: los tokens anteriores se rechazan incluso tras reactivar la cuenta.
+Al cambiar la contraseña propia se conserva el token actual y se eliminan los demás.
 
 `PATCH /api/auth/profile` permite editar únicamente el nombre y el correo
 de la cuenta autenticada. El correo se normaliza y mantiene su unicidad por
 tenant. Cambiarlo exige la contraseña actual y, dentro de una transacción con
 bloqueo del usuario, rota el token recordatorio e incrementa `auth_version`.
-Se renueva la sesión actual y se rechazan las demás. React actualiza los datos
-visibles con la respuesta y renueva el token CSRF antes de la siguiente escritura.
+Se conserva el token actual y se revocan los demás. React actualiza los datos
+visibles con la respuesta.
 
 Cada persona puede cambiar únicamente su propia contraseña, confirmando la
 actual. No existe restablecimiento de contraseñas de otras cuentas,
@@ -177,8 +181,12 @@ Los roles autenticados serán administrador, despachador
 y cliente. El administrador gestionará catálogo, usuarios del personal
 y pedidos; el despachador solo consultará y atenderá pedidos
 pagados; el cliente solo podrá comprar y consultar sus
-propios datos y pedidos. El catálogo y sus imágenes requieren una cuenta activa del negocio;
-el carrito y el checkout requieren además una cuenta de cliente.
+propios datos y pedidos. El catálogo y sus imágenes son públicos (solo lectura, productos y categorías activos del negocio,
+con límite de uso); el carrito del servidor, el checkout, los pagos y los pedidos requieren una cuenta
+de cliente. Un visitante arma su carrito en su navegador y se traslada al del servidor al iniciar sesión.
+El personal, tras entrar por el acceso central, continúa en la dirección de su negocio: `POST /api/auth/handoff`
+(central, con sesión) entrega un código de un solo uso de 60 segundos y `POST /api/auth/exchange` (negocio)
+lo cambia por un token propio y cierra el del acceso central; el código no es el token y se quita de la URL.
 
 Usuarios (`/admin/usuarios` en React y `/api/users` en la API) administra
 solo administradores y despachadores, con roles definidos y sin gestionar
@@ -228,7 +236,7 @@ una necesidad real dentro del proyecto.
 
 ## 6. Estructura general
 
-El catálogo con sesión consulta `/api/catalog/categories` y `/api/catalog/products`.
+El catálogo público consulta `/api/catalog/categories` y `/api/catalog/products`.
 La administración utiliza `/api/admin/categories` y `/api/admin/products`, con
 sesión activa, rol administrador y policies. `Category` y `Product` utilizan
 el mismo aislamiento Eloquent por negocio que las cuentas. La asociación entre
@@ -354,7 +362,14 @@ La base conserva HMAC del número, hash del CVV y una huella HMAC del intento;
 las claves HMAC derivan de APP_KEY, conservada fuera del repositorio.
 
 Un pendiente admite tres intentos procesados y vence a las 24 horas de su creación.
-La expiración se verifica al consultar y pagar, sin colas ni borrado automático.
+La expiración se verifica al consultar y pagar, sin borrado automático.
+
+Al aprobarse un pago se encola `GenerateInvoice` (cola `database`, tras confirmar la transacción). El
+trabajo fija el negocio con `TenantContext::run`, genera con Dompdf el comprobante del pedido y lo guarda
+en el almacenamiento privado (`invoices/{tenant_id}/`). Reintenta 3 veces. El cliente lo descarga en
+`GET /api/orders/{order}/invoice` y el personal en `GET /api/fulfillment/orders/{order}/invoice`; si el
+trabajo aún no corrió, la descarga lo genera en el momento. En Docker, el servicio `queue` ejecuta
+`php artisan queue:work`.
 Las repeticiones de una clave devuelven su resultado original; los índices únicos
 y bloqueos evitan descuentos duplicados. Un fallo técnico revierte intento, saldo,
 pedido, historial y vaciado del carrito. El pago se limita además a cinco
@@ -478,10 +493,11 @@ verificar las restricciones y el aislamiento de datos.
 - No se implementarán promociones, descuentos, reportes,
   estadísticas de ventas, caja, inventario cuantitativo,
   insumos, recetas, proveedores, nómina ni contabilidad.
-- No se emitirán facturas electrónicas, fiscales ni PDF.
+- No se emitirán facturas electrónicas ni fiscales. Sí hay un comprobante informativo en PDF por pedido
+  pagado, sin validez tributaria.
 - No se implementarán notificaciones automáticas por correo, SMS,
-  push ni centro de notificaciones. Tampoco jobs o colas para esos
-  procesos excluidos. La confirmación y el seguimiento se consultan
+  push ni centro de notificaciones. La cola de trabajos se usa solo para generar
+  comprobantes en PDF. La confirmación y el seguimiento se consultan
   en pantalla. No habrá recuperación de contraseñas ni restablecimiento de
   acceso por el administrador; solo cambio propio con la contraseña actual.
 - La disponibilidad de productos será manual, sin conteo de stock,
