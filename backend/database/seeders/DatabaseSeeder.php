@@ -12,8 +12,9 @@ class DatabaseSeeder extends Seeder
 
     /**
      * BOCATTO es la plataforma: se crea el superadministrador, quien registra los negocios desde su panel.
-     * Solo en local se carga además el negocio de demostración «Fast Food» (cuenta, catálogo e imágenes de
-     * database/seeders/assets); en cualquier otro entorno no se precargan negocios ni catálogos.
+     * Solo en local se carga además el negocio de demostración «Fast Food»: su cuenta, catálogo e imágenes
+     * (FastFoodSeeder) y su operación completa con personal, clientes y pedidos (FastFoodOperationSeeder).
+     * En cualquier otro entorno no se precargan negocios ni catálogos.
      */
     public function run(): void
     {
@@ -30,7 +31,7 @@ class DatabaseSeeder extends Seeder
         }
 
         if (app()->environment('local')) {
-            $this->call(FastFoodSeeder::class);
+            $this->call(FastFoodOperationSeeder::class);
         }
     }
 }
