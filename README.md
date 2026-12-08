@@ -364,11 +364,11 @@ y completar el formulario con datos de demostración. No hay conexión bancaria.
 
 | Tarjetas ficticias | Saldo inicial por tarjeta |
 | --- | --- |
-| `9000000000000001` a `9000000000000005` | USD 100,00 |
-| `9000000000000006` a `9000000000000010` | USD 0,00 |
+| `9000000000000001` a `9000000000000005` y `9000000000000011` a `9000000000000020` (15 tarjetas) | USD 200,00 |
+| `9000000000000006` a `9000000000000010` (5 tarjetas) | USD 0,00 |
 
 Todas usan titular `CLIENTE DE PRUEBA`, vencimiento `12/35` y CVV ficticio `123`.
-Son diez tarjetas compartidas por los clientes de BOCATTO; no se crean por cuenta
+Son veinte tarjetas compartidas por los clientes de cada negocio de demostración (en Burger City el número empieza con `93`); no se crean por cuenta
 ni para otros negocios. Cada pago aprobado reduce el saldo de la tarjeta elegida.
 Los valores de prueba son públicos para la práctica; su validación en base de
 datos usa HMAC del número y hash del CVV. No se guardan credenciales completas

@@ -61,6 +61,15 @@ en mayúsculas y sin tildes. Arrancan con 150,00 USD y el saldo ya descuenta lo 
   su tarjeta; Daniela tiene uno rechazado que puede reintentar.
 - **Administrador**: el panel muestra ventas de los últimos siete días, pedidos por estado y el equipo.
 
+### Tarjetas de práctica compartidas
+
+Además de las de cada cliente, hay 20 tarjetas sin dueño (titular `CLIENTE DE PRUEBA`, `12/35`, CVV `123`) para probar pagos con cualquier cuenta:
+
+| Tarjetas | Saldo |
+|---|---|
+| `9000000000000001` a `9000000000000005` y `9000000000000011` a `9000000000000020` (15) | 200,00 USD |
+| `9000000000000006` a `9000000000000010` (5) | 0,00 USD: el pago se rechaza por fondos insuficientes |
+
 ---
 
 # Burger City
@@ -123,3 +132,12 @@ ya descuenta lo comprado.
 - **Repartidor**: Jhon tiene 2 en camino y 4 entregados; puede marcar uno en camino como entregado.
 - **Cliente**: Fabricio y Mónica tienen un pedido por pagar con su tarjeta; Esteban tiene uno rechazado que puede reintentar.
 - **Aislamiento**: ninguna de estas cuentas existe en Fast Food, ni los pedidos se mezclan entre los dos negocios.
+
+### Tarjetas de práctica compartidas
+
+En Burger City también existen las 20 tarjetas de práctica; además de las de cada cliente, hay 20 tarjetas sin dueño (titular `CLIENTE DE PRUEBA`, `12/35`, CVV `123`) para probar pagos con cualquier cuenta:
+
+| Tarjetas | Saldo |
+|---|---|
+| `9300000000000001` a `9300000000000005` y `9300000000000011` a `9300000000000020` (15) | 200,00 USD |
+| `9300000000000006` a `9300000000000010` (5) | 0,00 USD: el pago se rechaza por fondos insuficientes |

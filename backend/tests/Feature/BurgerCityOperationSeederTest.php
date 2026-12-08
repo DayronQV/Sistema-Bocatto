@@ -196,7 +196,7 @@ class BurgerCityOperationSeederTest extends TenantTestCase
         $this->inBurgerCity(function (): void {
             $this->assertSame(24, Order::count());
             $this->assertSame(8 + 2 + 4 + 1, User::count());
-            $this->assertSame(10 + 8, DemoCard::count());
+            $this->assertSame(20 + 8, DemoCard::count());
             $this->assertSame(8, Product::count());
         });
     }

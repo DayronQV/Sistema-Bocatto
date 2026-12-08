@@ -127,10 +127,16 @@ abstract class DemoBusinessSeeder extends Seeder
         }
     }
 
-    /** Diez tarjetas ficticias del simulador: las cinco primeras con saldo. */
+    /** Saldo con el que arrancan las tarjetas de práctica que tienen fondos. */
+    public const CARD_BALANCE = '200.00';
+
+    /** Tarjetas de práctica sin saldo (para probar el rechazo por fondos insuficientes); las demás tienen saldo. */
+    private const EMPTY_CARDS = [6, 7, 8, 9, 10];
+
+    /** Veinte tarjetas ficticias del simulador: quince con saldo suficiente para pagar y cinco sin saldo. */
     private function cards(): void
     {
-        for ($index = 1; $index <= 10; $index++) {
+        for ($index = 1; $index <= 20; $index++) {
             $number = $this->cardPrefix().str_pad((string) $index, 4, '0', STR_PAD_LEFT);
             $card = DemoCard::firstOrNew(['number_digest' => DemoCard::digest($number)]);
 
@@ -141,7 +147,7 @@ abstract class DemoBusinessSeeder extends Seeder
             $card->fill([
                 'last_four' => substr($number, -4), 'holder_name' => 'CLIENTE DE PRUEBA',
                 'expires_on' => '2035-12-31', 'cvv_hash' => Hash::make('123'),
-                'balance' => $index <= 5 ? '100.00' : '0.00', 'is_active' => true,
+                'balance' => in_array($index, self::EMPTY_CARDS, true) ? '0.00' : self::CARD_BALANCE, 'is_active' => true,
             ])->save();
         }
     }

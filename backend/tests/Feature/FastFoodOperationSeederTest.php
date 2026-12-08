@@ -247,7 +247,7 @@ class FastFoodOperationSeederTest extends TenantTestCase
         $this->inFastFood(function (): void {
             $this->assertSame(29, Order::count());
             $this->assertSame(17, User::whereIn('role', ['dispatcher', 'delivery', 'customer'])->count());
-            $this->assertSame(10 + 10, DemoCard::count());
+            $this->assertSame(20 + 10, DemoCard::count());
             $this->assertSame(28, PaymentAttempt::count());
         });
     }

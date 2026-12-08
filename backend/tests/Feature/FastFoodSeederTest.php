@@ -33,7 +33,9 @@ class FastFoodSeederTest extends TenantTestCase
             $this->assertSame(4, Category::count());
             $this->assertSame(8, Product::count());
             $this->assertSame(8, Product::whereNotNull('image_path')->count());
-            $this->assertSame(10, DemoCard::count());
+            $this->assertSame(20, DemoCard::count());
+            $this->assertSame(15, DemoCard::where('balance', '>=', '200.00')->count());
+            $this->assertSame(5, DemoCard::where('balance', '0.00')->count());
             Product::all()->each(fn (Product $product) => Storage::disk('local')->assertExists($product->image_path));
         });
     }
@@ -65,7 +67,7 @@ class FastFoodSeederTest extends TenantTestCase
         app(TenantContext::class)->run($tenant, function () use ($tenant): void {
             $this->assertSame(1, $tenant->users()->where('email', 'fastfood@gmail.com')->count());
             $this->assertSame(8, Product::count());
-            $this->assertSame(10, DemoCard::count());
+            $this->assertSame(20, DemoCard::count());
         });
         $this->assertCount(1, Storage::disk('local')->files('tenant-logos/'.$tenant->id));
     }
