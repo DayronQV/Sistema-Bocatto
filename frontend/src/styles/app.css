@@ -1155,6 +1155,57 @@ td strong {
   width: 100%;
   justify-content: center;
 }
+
+/* Asignar repartidor: selector con flecha propia y un botón más compacto debajo. */
+.detail-assign {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 4px;
+  padding-top: 16px;
+  border-top: 1px solid #eef0ed;
+}
+.detail-assign .detail-field-label {
+  margin: 0;
+  color: #1d2432;
+  font-size: 13px;
+  font-weight: 700;
+}
+.detail-assign .field-control {
+  background: #fff;
+  border-radius: 12px;
+}
+.detail-assign .field-control select {
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  height: 46px;
+  padding: 0 42px 0 14px;
+  border: 0;
+  border-radius: inherit;
+  outline: 0;
+  background: transparent
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23566170' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>")
+    no-repeat right 14px center / 16px;
+  color: #182427;
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.detail-assign .field-control select:has(option[value=""]:checked) {
+  color: #7a828b;
+  font-weight: 500;
+}
+.detail-assign .field-control select:disabled {
+  cursor: not-allowed;
+  color: #9aa0a8;
+}
+.detail-assign .detail-advance {
+  min-height: 42px;
+  padding: 9px 16px;
+  font-size: 13.5px;
+  gap: 8px;
+}
 .detail-done-note {
   display: flex;
   align-items: center;
@@ -1215,6 +1266,225 @@ td strong {
 .estado-paid {
   background: #e6f4eb;
   color: #246644;
+}
+
+/* Detalle de la entrega del repartidor: datos en filas, recorrido horizontal y mapa en su propia tarjeta. */
+.delivery-layout {
+  grid-template-columns: minmax(0, 1fr) 400px;
+}
+/* El repartidor ve el mapa sin accesos a rutas externas. */
+.delivery-layout .location-osm-link {
+  display: none;
+}
+.delivery-products-scroll {
+  overflow-x: auto;
+}
+.delivery-products-scroll .detail-products {
+  min-width: 460px;
+}
+/* Detalle del pedido para el despachador: recorrido, cliente y entrega en dos columnas, estado y resumen al lado. */
+.fulfil-layout {
+  grid-template-columns: minmax(0, 1fr) 380px;
+}
+.fulfil-parties {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: 22px;
+  align-items: stretch;
+}
+.fulfil-parties > .detail-card {
+  display: flex;
+  flex-direction: column;
+}
+.fulfil-people {
+  flex: 1;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.fulfil-people > div {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid #eef0ed;
+}
+.fulfil-people > div:first-child {
+  padding-top: 0;
+}
+.fulfil-people > div:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+.fulfil-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--brand-light);
+  color: var(--brand);
+  flex-shrink: 0;
+}
+.fulfil-people dt {
+  color: #6c6e66;
+  font-size: 12px;
+  font-weight: 650;
+}
+.fulfil-people dd {
+  margin: 2px 0 0;
+  color: #22262f;
+  font-size: 14px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.fulfil-map {
+  margin-top: 16px;
+}
+.fulfil-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0 16px;
+  color: #6c6e66;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.fulfil-hint svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.fulfil-courier {
+  margin-bottom: 16px;
+}
+.fulfil-summary {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.fulfil-summary li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid #eef0ed;
+  font-size: 14px;
+}
+.fulfil-summary li:last-child {
+  border-bottom: none;
+}
+@media (max-width: 1280px) {
+  .fulfil-parties {
+    grid-template-columns: 1fr;
+  }
+}
+.delivery-fields {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+.delivery-fields > div {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 13px 0;
+  border-bottom: 1px solid #eef0ed;
+}
+.delivery-fields > div:first-child {
+  padding-top: 0;
+}
+.delivery-fields > div:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+.delivery-fields dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #6c6e66;
+  font-size: 13px;
+  font-weight: 650;
+}
+.delivery-fields dd {
+  margin: 0;
+  color: #22262f;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.delivery-progress {
+  list-style: none;
+  margin: 0;
+  padding: 6px 0 2px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+.delivery-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+.delivery-step:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 12px;
+  left: calc(50% + 20px);
+  right: calc(-50% + 20px);
+  height: 3px;
+  border-radius: 2px;
+  background: #dfe3e0;
+}
+.delivery-step.is-done:not(:last-child)::after {
+  background: var(--brand);
+}
+.delivery-step-dot {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 3px solid #dfe3e0;
+  border-radius: 50%;
+  background: #fff;
+  color: #fff;
+}
+.delivery-step.is-done .delivery-step-dot {
+  border-color: var(--brand);
+  background: var(--brand);
+}
+.delivery-step.is-current .delivery-step-dot {
+  border-color: var(--brand);
+  background: radial-gradient(circle, var(--brand) 0 4px, #fff 5px);
+  box-shadow: 0 0 0 4px var(--brand-light);
+}
+.delivery-step strong {
+  margin-top: 6px;
+  color: #1d2432;
+  font-size: 14px;
+}
+.delivery-step.is-pending strong {
+  color: #8a8c84;
+}
+.delivery-step small {
+  color: #6c6e66;
+  font-size: 13px;
+}
+@media (max-width: 520px) {
+  .delivery-fields > div {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .delivery-step strong {
+    font-size: 13px;
+  }
 }
 
 /* Detalle del pedido del cliente: banner de estado y línea de progreso. */
@@ -1775,4 +2045,17 @@ td strong {
 .leaflet-container {
   font: inherit;
   z-index: 0;
+}
+
+/* Aviso al personal que entra por la tienda: es solo para clientes y se le indica el acceso de negocios. */
+.auth-staff-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.auth-staff-notice .button {
+  min-height: 40px;
+  padding: 8px 16px;
+  margin-top: 4px;
 }

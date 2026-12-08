@@ -26,6 +26,17 @@ const formatDate = (value) =>
     timeZone: "America/Guayaquil",
   }).format(new Date(value));
 
+const shortDate = (value) =>
+  value
+    ? new Intl.DateTimeFormat("es-EC", {
+        day: "numeric",
+        month: "short",
+        hour: "numeric",
+        minute: "2-digit",
+        timeZone: "America/Guayaquil",
+      }).format(new Date(value))
+    : "";
+
 // Etiqueta visible del estado de atención; un pedido existe solo cuando está pagado.
 function orderStatus(order) {
   return {
@@ -176,6 +187,37 @@ export default function FulfillmentPage({ tenant, user, navigate, orderId, baseP
       );
     }
     const current = orderStatus(order);
+    const flow = ["preparing", "on_way", "delivered"];
+    const currentIndex = flow.indexOf(current.key);
+    const timeOf = (key) =>
+      shortDate(order.status_history.find((entry) => entry.status === key)?.created_at);
+    // Recorrido del pedido: cada paso ya cumplido muestra su hora; el actual, dónde está.
+    const steps = flow.map((key, index) => {
+      const state =
+        index < currentIndex || current.key === "delivered"
+          ? "done"
+          : index === currentIndex
+            ? "current"
+            : "pending";
+      const note =
+        state === "done"
+          ? timeOf(key)
+          : state === "pending"
+            ? "Pendiente"
+            : key === "preparing"
+              ? "En cocina"
+              : order.courier
+                ? `Con ${order.courier.name}`
+                : "En ruta de entrega";
+      return { key, state, note };
+    });
+    const hint = {
+      preparing: "El pedido está en cocina. Asigna un repartidor para enviarlo.",
+      on_way: order.courier
+        ? `Va en camino con ${order.courier.name}. La entrega la confirma el repartidor.`
+        : "Va en camino. La entrega la confirma el repartidor.",
+      delivered: "Este pedido ya fue entregado.",
+    }[current.key];
 
     return (
       <>
@@ -197,9 +239,6 @@ export default function FulfillmentPage({ tenant, user, navigate, orderId, baseP
           </div>
           <div className="detail-heading-actions">
             <InvoiceButton path={`/fulfillment/orders/${order.id}/invoice`} orderId={order.id} />
-            <button className="button button-quiet" onClick={() => window.print()}>
-              <Icon name="receipt" size={18} /> Imprimir pedido
-            </button>
             <button className="button button-quiet" onClick={() => navigate(basePath)}>
               <Icon name="arrow" size={18} /> Volver a pedidos
             </button>
@@ -212,68 +251,100 @@ export default function FulfillmentPage({ tenant, user, navigate, orderId, baseP
           </div>
         )}
 
-        <section className="surface detail-card detail-parties">
-          <div>
-            <h2 className="detail-card-title">
-              <Icon name="user" size={20} /> Datos del cliente
-            </h2>
-            <dl className="detail-fields">
-              <div>
-                <dt>
-                  <Icon name="user" size={16} /> Nombre
-                </dt>
-                <dd>{order.customer_name}</dd>
-              </div>
-              <div>
-                <dt>
-                  <Icon name="phone" size={16} /> Celular
-                </dt>
-                <dd>{order.delivery_phone}</dd>
-              </div>
-              {order.billing_email && (
-                <div>
-                  <dt>
-                    <Icon name="mail" size={16} /> Correo
-                  </dt>
-                  <dd>{order.billing_email}</dd>
-                </div>
-              )}
-            </dl>
-          </div>
-          <div>
-            <h2 className="detail-card-title">
-              <Icon name="pin" size={20} /> Datos de entrega
-            </h2>
-            <dl className="detail-fields">
-              <div>
-                <dt>
-                  <Icon name="home" size={16} /> Dirección
-                </dt>
-                <dd>{order.delivery_address}</dd>
-              </div>
-              <div>
-                <dt>
-                  <Icon name="info" size={16} /> Referencia
-                </dt>
-                <dd>{order.delivery_reference}</dd>
-              </div>
-            </dl>
-            {order.delivery_lat != null && order.delivery_lng != null && (
-              <div className="detail-location">
-                <h3 className="detail-location-title">
-                  <Icon name="pin" size={16} /> Ubicación del cliente
-                </h3>
-                <LocationPicker
-                  readOnly
-                  value={{ lat: order.delivery_lat, lng: order.delivery_lng }}
-                />
-              </div>
-            )}
-          </div>
-        </section>
-
-        <div className="detail-layout">
+        <div className="detail-layout fulfil-layout">
           <div className="detail-main">
+            <section className="surface detail-card">
+              <ol className="delivery-progress">
+                {steps.map((step) => (
+                  <li key={step.key} className={`delivery-step is-${step.state}`}>
+                    <span className="delivery-step-dot">
+                      {step.state === "done" && <Icon name="check" size={15} />}
+                    </span>
+                    <strong>{fulfillmentLabels[step.key]}</strong>
+                    <small>{step.note}</small>
+                  </li>
+                ))}
+              </ol>
+            </section>
+
+            <div className="fulfil-parties">
+              <section className="surface detail-card">
+                <h2 className="detail-card-title">
+                  <Icon name="user" size={20} /> Datos del cliente
+                </h2>
+                <dl className="fulfil-people">
+                  <div>
+                    <span className="fulfil-chip">
+                      <Icon name="user" size={18} />
+                    </span>
+                    <div>
+                      <dt>Nombre</dt>
+                      <dd>{order.customer_name}</dd>
+                    </div>
+                  </div>
+                  <div>
+                    <span className="fulfil-chip">
+                      <Icon name="phone" size={18} />
+                    </span>
+                    <div>
+                      <dt>Celular</dt>
+                      <dd>{order.delivery_phone}</dd>
+                    </div>
+                  </div>
+                  {order.billing_email && (
+                    <div>
+                      <span className="fulfil-chip">
+                        <Icon name="mail" size={18} />
+                      </span>
+                      <div>
+                        <dt>Correo</dt>
+                        <dd>{order.billing_email}</dd>
+                      </div>
+                    </div>
+                  )}
+                  {order.document_number && (
+                    <div>
+                      <span className="fulfil-chip">
+                        <Icon name="card" size={18} />
+                      </span>
+                      <div>
+                        <dt>Cédula</dt>
+                        <dd>{order.document_number}</dd>
+                      </div>
+                    </div>
+                  )}
+                </dl>
+              </section>
+
+              <section className="surface detail-card">
+                <h2 className="detail-card-title">
+                  <Icon name="pin" size={20} /> Datos de entrega
+                </h2>
+                <dl className="delivery-fields">
+                  <div>
+                    <dt>
+                      <Icon name="pin" size={16} /> Dirección
+                    </dt>
+                    <dd>{order.delivery_address}</dd>
+                  </div>
+                  <div>
+                    <dt>
+                      <Icon name="info" size={16} /> Referencia
+                    </dt>
+                    <dd>{order.delivery_reference}</dd>
+                  </div>
+                </dl>
+                {order.delivery_lat != null && order.delivery_lng != null && (
+                  <div className="fulfil-map">
+                    <LocationPicker
+                      readOnly
+                      value={{ lat: order.delivery_lat, lng: order.delivery_lng }}
+                    />
+                  </div>
+                )}
+              </section>
+            </div>
+
             <section className="surface detail-card">
               <h2 className="detail-card-title">
                 <Icon name="receipt" size={20} /> Productos del pedido
@@ -314,73 +385,39 @@ export default function FulfillmentPage({ tenant, user, navigate, orderId, baseP
                   </tbody>
                 </table>
               </div>
-
-              <dl className="detail-totals">
-                <div className="detail-totals-grand">
-                  <dt>Total pagado</dt>
-                  <dd>{money(order.total)}</dd>
-                </div>
-              </dl>
             </section>
           </div>
 
           <aside className="detail-aside">
             <section className="surface detail-card">
               <h2 className="detail-card-title">
-                <Icon name="truck" size={20} /> Gestionar pedido
+                <Icon name="truck" size={20} /> Estado del pedido
               </h2>
-              <span className="detail-field-label">Estado del pedido</span>
               <div className={`detail-status-box estado-${current.key}`}>
                 <Icon name={current.icon} size={18} />
                 {current.label}
               </div>
-
-              <ol className="detail-steps">
-                {["preparing", "on_way", "delivered"].map((key) => {
-                  const order_index = ["preparing", "on_way", "delivered"].indexOf(
-                    current.key,
-                  );
-                  const stepIndex = ["preparing", "on_way", "delivered"].indexOf(key);
-                  const state =
-                    stepIndex < order_index
-                      ? "done"
-                      : stepIndex === order_index
-                        ? "current"
-                        : "pending";
-                  return (
-                    <li className={`detail-step is-${state}`} key={key}>
-                      <span className="detail-step-dot">
-                        <Icon
-                          name={state === "done" ? "check" : { preparing: "chef", on_way: "truck", delivered: "check" }[key]}
-                          size={14}
-                        />
-                      </span>
-                      {fulfillmentLabels[key]}
-                    </li>
-                  );
-                })}
-              </ol>
+              <p className="fulfil-hint">
+                <Icon name="info" size={16} /> {hint}
+              </p>
 
               {order.courier && (
-                <div className="detail-courier">
-                  <span className="detail-field-label">Repartidor asignado</span>
-                  <div className="detail-courier-name">
-                    <Icon name="user" size={16} /> {order.courier.name}
+                <dl className="delivery-fields fulfil-courier">
+                  <div>
+                    <dt>
+                      <Icon name="truck" size={16} /> Repartidor
+                    </dt>
+                    <dd>{order.courier.name}</dd>
                   </div>
-                </div>
+                </dl>
               )}
 
-              {order.next_status === "on_way" ? (
+              {order.next_status === "on_way" && (
                 <div className="detail-assign">
-                  <label
-                    className="detail-field-label"
-                    htmlFor="courier-select"
-                  >
+                  <label className="detail-field-label" htmlFor="courier-select">
                     Asignar repartidor
                   </label>
-                  <div
-                    className={`field-control ${courierError ? "field-invalid" : ""}`}
-                  >
+                  <div className={`field-control ${courierError ? "field-invalid" : ""}`}>
                     <select
                       id="courier-select"
                       value={courierId}
@@ -402,28 +439,39 @@ export default function FulfillmentPage({ tenant, user, navigate, orderId, baseP
                       ))}
                     </select>
                   </div>
-                  {courierError && (
-                    <p className="field-error">{courierError}</p>
-                  )}
+                  {courierError && <p className="field-error">{courierError}</p>}
                   <button
                     className="button button-primary detail-advance"
                     onClick={advanceDetail}
                     disabled={busy || !couriers.length}
                   >
-                    <Icon name="truck" size={18} />
-                    {busy ? "Enviando…" : "Asignar y marcar en camino"}
+                    <Icon name="truck" size={16} />
+                    {busy ? "Enviando…" : "Asignar y enviar"}
                   </button>
                 </div>
-              ) : order.next_status === "delivered" ? (
-                <p className="detail-done-note">
-                  <Icon name="truck" size={16} /> En camino. La entrega la
-                  confirma el repartidor asignado.
-                </p>
-              ) : (
-                <p className="detail-done-note">
-                  <Icon name="check" size={16} /> Este pedido ya fue entregado.
-                </p>
               )}
+            </section>
+
+            <section className="surface detail-card">
+              <h2 className="detail-card-title">
+                <Icon name="cart" size={20} /> Resumen del pedido
+              </h2>
+              <ul className="fulfil-summary">
+                {order.items.map((item, index) => (
+                  <li key={item.product_id ?? index}>
+                    <span>
+                      {item.quantity} × <strong>{item.name}</strong>
+                    </span>
+                    <strong>{money(item.subtotal)}</strong>
+                  </li>
+                ))}
+              </ul>
+              <dl className="detail-totals">
+                <div className="detail-totals-grand">
+                  <dt>Total pagado</dt>
+                  <dd>{money(order.total)}</dd>
+                </div>
+              </dl>
             </section>
 
             {order.status_history.length > 0 && (

@@ -19,12 +19,57 @@ const formatDate = (value) =>
     timeZone: "America/Guayaquil",
   }).format(new Date(value));
 
+const shortDate = (value) =>
+  value
+    ? new Intl.DateTimeFormat("es-EC", {
+        day: "numeric",
+        month: "short",
+        hour: "numeric",
+        minute: "2-digit",
+        timeZone: "America/Guayaquil",
+      }).format(new Date(value))
+    : "";
+
 function StatusBadge({ status }) {
   return (
     <span className={`estado-badge estado-${status}`}>
       <Icon name={status === "delivered" ? "check" : "truck"} size={15} />
       {labels[status] || status}
     </span>
+  );
+}
+
+/** Recorrido de la entrega: recogido en el local, en camino y entregado, con la hora de cada paso. */
+function DeliveryProgress({ order }) {
+  const history = order.status_history || [];
+  const timeOf = (status) =>
+    shortDate(history.find((entry) => entry.status === status)?.created_at);
+  const delivered = order.fulfillment_status === "delivered";
+  const steps = [
+    { label: "Pedido recogido", state: "done", note: timeOf("on_way") },
+    {
+      label: "En camino",
+      state: delivered ? "done" : "current",
+      note: delivered ? "Completado" : "En curso",
+    },
+    {
+      label: "Entregado",
+      state: delivered ? "done" : "pending",
+      note: delivered ? timeOf("delivered") : "Pendiente",
+    },
+  ];
+  return (
+    <ol className="delivery-progress">
+      {steps.map((step) => (
+        <li key={step.label} className={`delivery-step is-${step.state}`}>
+          <span className="delivery-step-dot">
+            {step.state === "done" && <Icon name="check" size={15} />}
+          </span>
+          <strong>{step.label}</strong>
+          <small>{step.note}</small>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -146,6 +191,16 @@ export default function DeliveryPage({ navigate, orderId, basePath = "/entregas"
           </div>
           <div className="detail-heading-actions">
             <StatusBadge status={order.fulfillment_status} />
+            {order.fulfillment_status === "on_way" && (
+              <button
+                className="button button-primary"
+                onClick={markDelivered}
+                disabled={busy}
+              >
+                <Icon name="check" size={18} />
+                {busy ? "Actualizando…" : "Marcar como entregado"}
+              </button>
+            )}
           </div>
         </div>
 
@@ -155,49 +210,58 @@ export default function DeliveryPage({ navigate, orderId, basePath = "/entregas"
           </div>
         )}
 
-        <div className="detail-layout">
+        <div className="detail-layout delivery-layout">
           <div className="detail-main">
             <section className="surface detail-card">
               <h2 className="detail-card-title">
                 <Icon name="receipt" size={20} /> Productos del pedido
               </h2>
-              <table className="detail-products">
-                <thead>
-                  <tr>
-                    <th>Producto</th>
-                    <th>Categoría</th>
-                    <th>Cantidad</th>
-                    <th>Precio unitario</th>
-                    <th>Subtotal</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {order.items.map((item) => (
-                    <tr key={item.product_id}>
-                      <td>{item.name}</td>
-                      <td>
-                        {item.category && (
-                          <span className="order-products-cell">
-                            {item.category}
-                          </span>
-                        )}
-                      </td>
-                      <td>{item.quantity}</td>
-                      <td>{money(item.unit_price)}</td>
-                      <td>{money(item.subtotal)}</td>
+              <div className="delivery-products-scroll">
+                <table className="detail-products">
+                  <thead>
+                    <tr>
+                      <th>Producto</th>
+                      <th>Categoría</th>
+                      <th>Cantidad</th>
+                      <th>Precio unitario</th>
+                      <th>Subtotal</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {order.items.map((item) => (
+                      <tr key={item.product_id}>
+                        <td>{item.name}</td>
+                        <td>{item.category}</td>
+                        <td>{item.quantity}</td>
+                        <td>{money(item.unit_price)}</td>
+                        <td>{money(item.subtotal)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <dl className="detail-totals">
+                <div className="detail-totals-grand">
+                  <dt>Total del pedido:</dt>
+                  <dd>{money(order.total)}</dd>
+                </div>
+              </dl>
+            </section>
+
+            <section className="surface detail-card">
+              <h2 className="detail-card-title">
+                <Icon name="truck" size={20} /> Progreso de entrega
+              </h2>
+              <DeliveryProgress order={order} />
             </section>
           </div>
 
           <aside className="detail-aside">
             <section className="surface detail-card">
               <h2 className="detail-card-title">
-                <Icon name="pin" size={20} /> Datos de entrega
+                <Icon name="user" size={20} /> Datos de entrega
               </h2>
-              <dl className="detail-fields">
+              <dl className="delivery-fields">
                 <div>
                   <dt>
                     <Icon name="user" size={16} /> Cliente
@@ -208,15 +272,11 @@ export default function DeliveryPage({ navigate, orderId, basePath = "/entregas"
                   <dt>
                     <Icon name="phone" size={16} /> Celular
                   </dt>
-                  <dd>
-                    <a href={`tel:${order.delivery_phone}`}>
-                      {order.delivery_phone}
-                    </a>
-                  </dd>
+                  <dd>{order.delivery_phone}</dd>
                 </div>
                 <div>
                   <dt>
-                    <Icon name="home" size={16} /> Dirección
+                    <Icon name="pin" size={16} /> Dirección
                   </dt>
                   <dd>{order.delivery_address}</dd>
                 </div>
@@ -227,45 +287,19 @@ export default function DeliveryPage({ navigate, orderId, basePath = "/entregas"
                   <dd>{order.delivery_reference}</dd>
                 </div>
               </dl>
-              {order.delivery_lat != null && order.delivery_lng != null && (
-                <div className="detail-location">
-                  <h3 className="detail-location-title">
-                    <Icon name="pin" size={16} /> Ubicación marcada
-                  </h3>
-                  <LocationPicker
-                    readOnly
-                    value={{ lat: order.delivery_lat, lng: order.delivery_lng }}
-                  />
-                </div>
-              )}
             </section>
 
-            <section className="surface detail-card">
-              <h2 className="detail-card-title">
-                <Icon name="truck" size={20} /> Estado de la entrega
-              </h2>
-              <div className={`detail-status-box estado-${order.fulfillment_status}`}>
-                <Icon
-                  name={order.fulfillment_status === "delivered" ? "check" : "truck"}
-                  size={18}
+            {order.delivery_lat != null && order.delivery_lng != null && (
+              <section className="surface detail-card">
+                <h2 className="detail-card-title">
+                  <Icon name="pin" size={20} /> Ubicación marcada
+                </h2>
+                <LocationPicker
+                  readOnly
+                  value={{ lat: order.delivery_lat, lng: order.delivery_lng }}
                 />
-                {labels[order.fulfillment_status] || order.fulfillment_status}
-              </div>
-              {order.fulfillment_status === "on_way" ? (
-                <button
-                  className="button button-primary detail-advance"
-                  onClick={markDelivered}
-                  disabled={busy}
-                >
-                  <Icon name="check" size={18} />
-                  {busy ? "Actualizando…" : "Marcar entregado"}
-                </button>
-              ) : (
-                <p className="detail-done-note">
-                  <Icon name="check" size={16} /> Entrega confirmada.
-                </p>
-              )}
-            </section>
+              </section>
+            )}
           </aside>
         </div>
       </>
