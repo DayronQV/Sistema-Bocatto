@@ -30,10 +30,10 @@ class ShoppingCart
     {
         $user = $this->customer($request);
 
-        return DB::transaction(function () use ($request, $user, $action): mixed {
+        return DB::transaction(function () use ($user, $action): mixed {
             $current = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
             abort_unless($current->is_active && $current->role === 'customer'
-                && $current->auth_version === (int) $request->session()->get('auth_version'),
+                && $current->auth_version === $user->tokenAuthVersion(),
                 401, 'Debes iniciar sesión para continuar.');
 
             $cart = Cart::firstOrCreate(['user_id' => $current->id]);

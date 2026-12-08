@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /** Conserva los datos originales del pedido aunque cambien el menú o la cuenta. */
-#[Fillable(['customer_id', 'cart_id', 'cart_revision', 'checkout_key', 'request_hash', 'payment_status', 'fulfillment_status', 'total', 'billing_name', 'billing_email', 'document_number', 'delivery_phone', 'delivery_address', 'delivery_reference', 'superseded_at'])]
+#[Fillable(['customer_id', 'cart_id', 'cart_revision', 'checkout_key', 'request_hash', 'payment_status', 'fulfillment_status', 'total', 'billing_name', 'billing_email', 'document_number', 'delivery_phone', 'delivery_address', 'delivery_reference', 'delivery_lat', 'delivery_lng', 'superseded_at'])]
 class Order extends Model
 {
     /** El pedido pagado inicia en «preparing» y avanza en este orden hasta la entrega. */
@@ -65,16 +65,22 @@ class Order extends Model
         return $this->belongsTo(User::class, 'customer_id');
     }
 
+    /** Repartidor asignado al pedido cuando pasa a «En camino». */
+    public function delivery(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'delivery_id');
+    }
+
     protected function casts(): array
     {
-        return ['total' => 'decimal:2', 'cart_revision' => 'integer', 'superseded_at' => 'datetime'];
+        return ['total' => 'decimal:2', 'cart_revision' => 'integer', 'delivery_lat' => 'decimal:7', 'delivery_lng' => 'decimal:7', 'superseded_at' => 'datetime', 'invoice_issued_at' => 'datetime'];
     }
 
     /** Solo los estados técnicos pueden cambiar; la información de compra queda intacta. */
     protected static function booted(): void
     {
         static::updating(static function (Order $order): void {
-            if ($order->isDirty(['customer_id', 'cart_id', 'cart_revision', 'checkout_key', 'request_hash', 'total', 'billing_name', 'billing_email', 'document_number', 'delivery_phone', 'delivery_address', 'delivery_reference'])) {
+            if ($order->isDirty(['customer_id', 'cart_id', 'cart_revision', 'checkout_key', 'request_hash', 'total', 'billing_name', 'billing_email', 'document_number', 'delivery_phone', 'delivery_address', 'delivery_reference', 'delivery_lat', 'delivery_lng'])) {
                 throw new \LogicException('Los datos originales de un pedido no se modifican.');
             }
         });

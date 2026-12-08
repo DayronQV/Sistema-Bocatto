@@ -6,10 +6,12 @@ use App\Http\Requests\CheckoutRequest;
 use App\Http\Resources\OrderResource;
 use App\Models\Order;
 use App\Services\Checkout;
+use App\Services\InvoiceGenerator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Gate;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** El cliente registra y consulta sus propios pedidos, sin procesar pagos. */
 class OrderController extends Controller
@@ -64,6 +66,15 @@ class OrderController extends Controller
         Gate::authorize('view', $order);
 
         return new OrderResource($order->load('items.product.category', 'approvedPayment.card', 'statusHistory')->loadCount('paymentAttempts'));
+    }
+
+    /** El cliente descarga el comprobante en PDF de uno de sus pedidos pagados. */
+    public function invoice(Request $request, int $order, InvoiceGenerator $invoices): StreamedResponse
+    {
+        $order = Order::where('customer_id', $request->user()->id)->where('payment_status', 'paid')->findOrFail($order);
+        Gate::authorize('view', $order);
+
+        return $invoices->download($order);
     }
 
     public function store(CheckoutRequest $request, Checkout $checkout): JsonResponse

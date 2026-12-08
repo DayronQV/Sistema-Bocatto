@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Jobs\GenerateInvoice;
 use App\Models\Cart;
 use App\Models\Category;
 use App\Models\DemoCard;
@@ -78,6 +79,8 @@ class DemoPayments
                 OrderStatusHistory::create(['order_id' => $order->id, 'actor_id' => $request->user()->id, 'from_status' => null, 'to_status' => Order::FULFILLMENT_START]);
                 $cart->items()->delete();
                 $this->shopping->advance($cart);
+                // El comprobante se genera en segundo plano, ya confirmado el pago.
+                GenerateInvoice::dispatch($order->id, $order->tenant_id)->afterCommit();
             } else {
                 $order->payment_status = 'failed';
                 $order->save();

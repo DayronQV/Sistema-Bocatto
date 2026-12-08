@@ -62,6 +62,7 @@ class Checkout
             $order = new Order;
             $order->fill(array_intersect_key($data, array_flip([
                 'billing_name', 'billing_email', 'document_number', 'delivery_phone', 'delivery_address', 'delivery_reference',
+                'delivery_lat', 'delivery_lng',
             ])));
             $order->customer_id = $customer->id;
             $order->cart_id = $cart->id;

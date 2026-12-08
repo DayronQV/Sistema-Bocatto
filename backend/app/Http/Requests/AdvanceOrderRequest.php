@@ -18,6 +18,7 @@ class AdvanceOrderRequest extends FormRequest
     {
         return [
             'to_status' => ['required', 'string', Rule::in(array_values(Order::FULFILLMENT_FLOW))],
+            'delivery_id' => ['nullable', 'integer'],
             'tenant_id' => ['prohibited'],
             'payment_status' => ['prohibited'],
             'fulfillment_status' => ['prohibited'],

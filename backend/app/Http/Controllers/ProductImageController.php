@@ -13,7 +13,7 @@ class ProductImageController extends Controller
 {
     public function __invoke(Request $request, Product $product, CatalogImages $images): StreamedResponse
     {
-        $private = $request->routeIs('api.admin.products.image');
+        $private = $request->routeIs('api.admin.products.image', 'central.*.api.admin.products.image');
         if ($private) {
             Gate::authorize('view', $product);
         } else {

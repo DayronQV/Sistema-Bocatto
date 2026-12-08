@@ -116,6 +116,6 @@ class StaffUserController extends Controller
         $actor = User::whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
 
         abort_unless($actor->is_active && $actor->role === 'admin'
-            && $actor->auth_version === (int) $request->session()->get('auth_version'), 403);
+            && $actor->auth_version === $request->user()->tokenAuthVersion(), 403);
     }
 }

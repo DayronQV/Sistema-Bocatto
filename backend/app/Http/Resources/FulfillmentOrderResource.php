@@ -30,6 +30,12 @@ class FulfillmentOrderResource extends JsonResource
             'delivery_phone' => $this->delivery_phone,
             'delivery_address' => $this->delivery_address,
             'delivery_reference' => $this->delivery_reference,
+            'delivery_lat' => $this->delivery_lat !== null ? (float) $this->delivery_lat : null,
+            'delivery_lng' => $this->delivery_lng !== null ? (float) $this->delivery_lng : null,
+            'courier' => $this->whenLoaded('delivery', fn () => $this->delivery ? [
+                'id' => $this->delivery->id,
+                'name' => $this->delivery->name,
+            ] : null),
             'billing_email' => $this->when($isAdmin, fn (): string => $this->billing_email),
             'document_number' => $this->when($isAdmin, fn (): string => $this->document_number),
             'items' => $this->whenLoaded('items', fn () => $this->items->map(fn ($item): array => [

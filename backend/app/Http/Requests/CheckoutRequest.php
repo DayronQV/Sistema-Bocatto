@@ -33,6 +33,8 @@ class CheckoutRequest extends FormRequest
             'delivery_phone' => ['required', 'string', 'regex:/^09[0-9]{8}$/D'],
             'delivery_address' => ['required', 'string', 'min:5', 'max:255'],
             'delivery_reference' => ['required', 'string', 'min:3', 'max:255'],
+            'delivery_lat' => ['nullable', 'numeric', 'between:-90,90', 'required_with:delivery_lng'],
+            'delivery_lng' => ['nullable', 'numeric', 'between:-180,180', 'required_with:delivery_lat'],
             'tenant_id' => ['prohibited'], 'customer_id' => ['prohibited'], 'cart_id' => ['prohibited'],
             'total' => ['prohibited'], 'payment_status' => ['prohibited'], 'fulfillment_status' => ['prohibited'],
             'delivery_city' => ['prohibited'], 'document_type' => ['prohibited'],

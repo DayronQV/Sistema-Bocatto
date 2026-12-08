@@ -4,8 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\AdvanceOrderRequest;
 use App\Http\Resources\FulfillmentOrderResource;
+use App\Http\Resources\UserResource;
 use App\Models\Order;
 use App\Models\OrderStatusHistory;
+use App\Models\User;
+use App\Services\InvoiceGenerator;
 use App\Tenancy\TenantContext;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -13,6 +16,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** El administrador y el despachador consultan los pedidos del negocio y avanzan los pagados. */
 class FulfillmentController extends Controller
@@ -29,6 +34,7 @@ class FulfillmentController extends Controller
 
         // Un pedido existe para la atención solo cuando ya está pagado.
         $orders = Order::where('payment_status', 'paid')
+            ->with('delivery')
             ->withCount('items')
             ->when($validated['status'] ?? null, fn ($query, string $status) => $query->where('fulfillment_status', $status))
             ->when($validated['search'] ?? null, function ($query, string $term): void {
@@ -58,7 +64,24 @@ class FulfillmentController extends Controller
         $order = Order::where('payment_status', 'paid')->findOrFail($order);
         Gate::authorize('viewFulfillment', $order);
 
-        return new FulfillmentOrderResource($order->load('items.product.category', 'statusHistory.actor')->loadCount('items'));
+        return new FulfillmentOrderResource($order->load('items.product.category', 'statusHistory.actor', 'delivery')->loadCount('items'));
+    }
+
+    /** El personal descarga el comprobante de un pedido pagado de su negocio. */
+    public function invoice(int $order, InvoiceGenerator $invoices): StreamedResponse
+    {
+        $order = Order::where('payment_status', 'paid')->findOrFail($order);
+        Gate::authorize('viewFulfillment', $order);
+
+        return $invoices->download($order);
+    }
+
+    /** Lista los repartidores activos del negocio para asignarlos a un pedido. */
+    public function couriers(): AnonymousResourceCollection
+    {
+        Gate::authorize('manageFulfillment', Order::class);
+
+        return UserResource::collection(User::where('role', 'delivery')->where('is_active', true)->orderBy('name')->get());
     }
 
     /** Avanza un paso el flujo de atención y registra responsable y fecha, sin tocar el pago. */
@@ -75,6 +98,21 @@ class FulfillmentController extends Controller
             $next = Order::FULFILLMENT_FLOW[$current] ?? null;
             abort_if($next === null, 409, 'El pedido ya fue entregado y no admite más cambios.');
             abort_unless($request->validated('to_status') === $next, 409, 'Ese estado no es el siguiente paso del pedido.');
+            // Marcar «Entregado» es responsabilidad exclusiva del repartidor asignado.
+            abort_if($next === 'delivered', 403, 'La entrega la confirma el repartidor asignado.');
+
+            // Pasar a «En camino» exige asignar un repartidor activo del negocio.
+            if ($next === 'on_way') {
+                $courierId = (int) ($request->validated('delivery_id') ?? 0);
+                if ($courierId <= 0) {
+                    throw ValidationException::withMessages(['delivery_id' => 'Selecciona un repartidor para enviar el pedido.']);
+                }
+                $courier = User::where('role', 'delivery')->where('is_active', true)->whereKey($courierId)->lockForUpdate()->first();
+                if ($courier === null) {
+                    throw ValidationException::withMessages(['delivery_id' => 'El repartidor seleccionado no está disponible.']);
+                }
+                $locked->delivery_id = $courier->id;
+            }
 
             OrderStatusHistory::create([
                 'order_id' => $locked->id,
@@ -96,6 +134,6 @@ class FulfillmentController extends Controller
             return $locked;
         });
 
-        return new FulfillmentOrderResource($updated->load('items', 'statusHistory.actor')->loadCount('items'));
+        return new FulfillmentOrderResource($updated->load('items', 'statusHistory.actor', 'delivery')->loadCount('items'));
     }
 }

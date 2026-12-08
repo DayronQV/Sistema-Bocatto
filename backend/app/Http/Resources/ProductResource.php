@@ -10,7 +10,7 @@ class ProductResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        $admin = $request->routeIs('api.admin.products.*');
+        $admin = $request->routeIs('api.admin.products.*', 'central.*.api.admin.products.*');
 
         return [
             'id' => $this->id,

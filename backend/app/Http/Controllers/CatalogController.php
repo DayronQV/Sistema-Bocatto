@@ -10,7 +10,7 @@ use App\Models\Product;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
-/** Muestra el menú del negocio únicamente después de validar una cuenta activa. */
+/** Muestra el menú público del negocio: solo productos y categorías activos. */
 class CatalogController extends Controller
 {
     public function categories(): AnonymousResourceCollection

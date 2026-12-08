@@ -11,6 +11,36 @@ services:
       - "8000:8000"
     environment:
       PHP_CLI_SERVER_WORKERS: 4
+    # La carpeta backend viene de Windows (sistema de archivos 9p, lento): leer .env y cada archivo de
+    # config/ en todas las solicitudes costaba ~200 ms. Solo el servidor web usa una caché de configuración
+    # guardada dentro del contenedor (APP_CONFIG_CACHE); artisan y las pruebas no la ven. Tras cambiar
+    # backend/.env o backend/config/ ejecuta: docker compose restart app
+    command:
+      - sh
+      - -c
+      - >-
+        export APP_CONFIG_CACHE=/tmp/bocatto-config.php &&
+        php artisan config:cache &&
+        cd public &&
+        exec php -d opcache.revalidate_freq=2 -d realpath_cache_ttl=600
+        -S 0.0.0.0:8000
+        /var/www/backend/vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Procesa los trabajos en segundo plano (p. ej. generar el comprobante en PDF de un pedido pagado).
+  # No recarga el código solo: tras cambiar un trabajo ejecuta `docker compose restart queue`.
+  queue:
+    init: true
+    build:
+      context: .
+      dockerfile: docker/app/Dockerfile
+    volumes:
+      - ./backend:/var/www/backend
+      - backend_vendor:/var/www/backend/vendor
+    command: php artisan queue:work --sleep=1 --tries=3 --max-time=3600
+    restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
