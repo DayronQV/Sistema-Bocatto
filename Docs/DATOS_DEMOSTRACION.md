@@ -1,7 +1,41 @@
 # Datos de demostración de Fast Food y Burger City
 
-Todo es **ficticio** y solo existe en local o testing (`FastFoodSeeder` + `FastFoodOperationSeeder`). Las personas,
-correos, cédulas, teléfonos y direcciones están inventados, aunque parecen reales; ningún correo recibe mensajes.
+Todo es **ficticio**: lo cargan los seeders en local (`php artisan migrate:fresh --seed --force`) y en el servidor de
+demostración. Las personas, correos, cédulas, teléfonos y direcciones están inventados, aunque parecen reales;
+ningún correo recibe mensajes.
+
+## Acceso rápido
+
+El **personal** (administradores, despachadores y repartidores) y el superadministrador inician sesión por el acceso
+central (`http://localhost:5173` en local); los **clientes**, en la tienda de su negocio
+(`http://fast-food.localhost:5173` o `http://burger-city.localhost:5173`). En el servidor de demostración el acceso
+central es `https://incidenciasupse.site` y las tiendas, `https://fast-food.incidenciasupse.site` y
+`https://burger-city.incidenciasupse.site`.
+
+| Rol | Negocio | Correo | Contraseña |
+| --- | --- | --- | --- |
+| Superadministrador (solo local) | Plataforma | `superadmin@bocatto.example` | `Bocatto#Admin2026` |
+| Administrador | Fast Food | `fastfood@gmail.com` | `fastfood123` |
+| Despachador | Fast Food | `andrea.pazmino@gmail.com` | `despacho123` |
+| Repartidor | Fast Food | `diego.armijos@gmail.com` | `reparto123` |
+| Cliente | Fast Food | `mateo.andrade@gmail.com` | `cliente123` |
+| Administrador | Burger City | `burgercity@gmail.com` | `burgercity123` |
+| Despachador | Burger City | `veronica.plaza@gmail.com` | `despacho123` |
+| Repartidor | Burger City | `jhon.alvarado@gmail.com` | `reparto123` |
+| Cliente | Burger City | `lucia.vera@gmail.com` | `cliente123` |
+
+Cada negocio tiene además un segundo despachador y más repartidores y clientes, listados más abajo. En el servidor
+de demostración el superadministrador usa la cuenta definida en su configuración privada.
+
+### Tarjetas de prueba rápidas
+
+Todas vencen en `12/35`, con CVV `123` y titular `CLIENTE DE PRUEBA`. Son tarjetas compartidas del negocio, útiles con
+cualquier cuenta de cliente.
+
+| Negocio | Con saldo (200,00 USD) | Sin saldo (0,00 USD: el pago se rechaza) |
+| --- | --- | --- |
+| Fast Food | `9000000000000001` | `9000000000000006` |
+| Burger City | `9300000000000001` | `9300000000000006` |
 
 ```powershell
 # Recrear todo el entorno local con estos datos (borra los datos locales)
