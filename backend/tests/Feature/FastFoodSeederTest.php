@@ -16,7 +16,6 @@ class FastFoodSeederTest extends TenantTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->createShoppingTables();
         Storage::fake('local');
     }
 

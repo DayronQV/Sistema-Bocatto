@@ -17,7 +17,6 @@ class PlatformBusinessTest extends TenantTestCase
     {
         parent::setUp();
         Storage::fake('local');
-        $this->createShoppingTables();
         PlatformAdmin::factory()->create(['email' => 'super@example.com', 'password' => $this->password]);
     }
 
@@ -57,6 +56,20 @@ class PlatformBusinessTest extends TenantTestCase
         $this->requestToCentral($cookies, 'GET', '/api/auth/scope')->assertJsonPath('data.scope', 'business');
         $this->requestToCentral($cookies, 'GET', '/api/platform/businesses')->assertUnauthorized();
         $this->requestToCentral($cookies, 'POST', '/api/platform/businesses', $this->businessData())->assertUnauthorized();
+    }
+
+    public function test_a_large_logo_is_stored_as_a_small_webp(): void
+    {
+        $cookies = $this->platformSession();
+
+        $this->requestToCentral($cookies, 'POST', '/api/platform/businesses', $this->businessData([
+            'logo' => UploadedFile::fake()->image('logo.png', 1600, 1200),
+        ]))->assertCreated();
+
+        $path = Tenant::query()->where('slug', 'mister-chef')->firstOrFail()->logo_path;
+        $this->assertStringEndsWith('.webp', $path);
+        [$width, $height] = getimagesize(Storage::disk('local')->path($path));
+        $this->assertSame(512, max($width, $height));
     }
 
     public function test_the_platform_api_is_not_reachable_from_a_business_domain(): void

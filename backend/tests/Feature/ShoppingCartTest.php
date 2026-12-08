@@ -14,7 +14,6 @@ class ShoppingCartTest extends TenantTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->createShoppingTables();
         $this->customer = $this->createAccount($this->business);
     }
 

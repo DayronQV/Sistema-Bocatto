@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
+use App\Models\Concerns\EscapesLike;
 use Database\Factories\OrderItemFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -14,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class OrderItem extends Model
 {
     /** @use HasFactory<OrderItemFactory> */
-    use BelongsToTenant, HasFactory;
+    use BelongsToTenant, EscapesLike, HasFactory;
 
     public function order(): BelongsTo
     {

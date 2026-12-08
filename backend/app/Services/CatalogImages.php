@@ -118,42 +118,7 @@ class CatalogImages
     /** WebP reducido a MAX_SIDE, o null si GD no está disponible o la imagen no se puede leer. */
     private function optimize(string $file): ?string
     {
-        if ($file === '' || ! function_exists('imagewebp') || ! function_exists('imagecreatefromstring')) {
-            return null;
-        }
-
-        $size = @getimagesize($file);
-        $contents = @file_get_contents($file);
-
-        // Evita agotar la memoria con una imagen enorme: GD necesita ~4 bytes por píxel.
-        if ($size === false || $contents === false || $size[0] * $size[1] > 25_000_000) {
-            return null;
-        }
-
-        $source = @imagecreatefromstring($contents);
-
-        if ($source === false) {
-            return null;
-        }
-
-        imagepalettetotruecolor($source);
-        $largest = max($size[0], $size[1]);
-
-        if ($largest > self::MAX_SIDE) {
-            $scaled = imagescale($source, (int) round($size[0] * self::MAX_SIDE / $largest), (int) round($size[1] * self::MAX_SIDE / $largest), IMG_BICUBIC);
-            if ($scaled !== false) {
-                $source = $scaled;
-            }
-        }
-
-        imagealphablending($source, false);
-        imagesavealpha($source, true);
-
-        ob_start();
-        $written = imagewebp($source, null, self::WEBP_QUALITY);
-        $webp = (string) ob_get_clean();
-
-        return $written && $webp !== '' ? $webp : null;
+        return WebpImages::encode($file, self::MAX_SIDE, self::WEBP_QUALITY);
     }
 
     private function validPath(string $path): bool

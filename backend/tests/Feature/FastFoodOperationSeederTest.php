@@ -25,7 +25,6 @@ class FastFoodOperationSeederTest extends TenantTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->createShoppingTables();
         Storage::fake('local');
         // Los comprobantes los genera la cola: aquí solo se comprueba que se encolan, sin renderizar 26 PDF por prueba.
         Queue::fake();

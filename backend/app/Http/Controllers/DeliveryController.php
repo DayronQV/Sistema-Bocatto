@@ -31,15 +31,7 @@ class DeliveryController extends Controller
         $orders = (clone $mine)
             ->withCount('items')
             ->when($validated['status'] ?? null, fn ($query, string $status) => $query->where('fulfillment_status', $status))
-            ->when($validated['search'] ?? null, function ($query, string $term): void {
-                $term = trim($term);
-                $query->where(function ($inner) use ($term): void {
-                    $inner->where('billing_name', 'ilike', '%'.$term.'%');
-                    if (ctype_digit($term)) {
-                        $inner->orWhere('id', (int) $term);
-                    }
-                });
-            })
+            ->when($validated['search'] ?? null, fn ($query, string $term) => $query->matchingCustomer($term))
             // Lo pendiente primero: en preparación, luego en camino y al final lo entregado; dentro de cada grupo, lo más reciente.
             ->orderByRaw(Order::PRIORITY_ORDER_SQL)
             ->orderByDesc('id')

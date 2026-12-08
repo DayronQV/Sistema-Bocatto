@@ -7,7 +7,7 @@ Route::get('/status', function (): JsonResponse {
     return response()->json([
         'data' => [
             'status' => 'ok',
-            'message' => 'Estamos preparando la plataforma. Los catálogos y las compras estarán disponibles más adelante.',
+            'message' => 'La plataforma Bocatto está en línea.',
         ],
     ]);
 })->name('api.status');

@@ -81,3 +81,13 @@ Los productos se marcan manualmente como disponibles o no disponibles. La confir
 | PT-01 | Entorno | Configuración local de subdominios, puertos y compatibilidad de dependencias. | F01, F02 |
 
 Estos detalles se especifican antes de implementar el proceso correspondiente. La secuencia y los criterios de cierre se describen en `IMPLEMENTATION_PLAN.md`.
+
+## 7. Decisiones técnicas de mantenimiento
+
+Resultado de la auditoría general del proyecto; se dejan explícitas para no tener que descubrirlas leyendo el código.
+
+- **Estilos.** La interfaz usa CSS escrito a mano, por pantallas (`frontend/src/styles/*.css`). Tailwind CSS está instalado solo por su reinicio de estilos y unas pocas clases utilitarias; no se usa como sistema de diseño. Los estilos nuevos siguen la convención del CSS a mano.
+- **Idioma de las rutas.** Las rutas de operación del negocio están en español (`/pedidos`, `/despacho/pedidos`, `/tarjetas-pago`); las de administración y autenticación, en inglés (`/users`, `/admin/products`, `/auth/login`). Se conservan así porque el frontend ya las consume; las rutas nuevas siguen el criterio del módulo al que pertenecen.
+- **Proxies de confianza.** En producción `TRUSTED_PROXIES=cloudflare` confía solo en los rangos publicados por Cloudflare. Con `*` cualquiera podría falsificar `X-Forwarded-For` y evadir los límites de uso por IP. El firewall del VPS debe abrir 80/443 únicamente a esos rangos.
+- **Pruebas.** Las pruebas multitenant corren en PostgreSQL, en un esquema temporal con TODAS las migraciones reales (`TenantTestCase`), y el flujo de CI (`.github/workflows/ci.yml`) ejecuta ambas suites.
+- **Tablas sin uso.** `sessions` y `password_reset_tokens` (de la migración base de Laravel) no se usan: la API autentica con tokens y no hay recuperación de contraseña. Se mantienen para no editar una migración ya aplicada en producción.

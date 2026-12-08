@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
+use App\Models\Concerns\EscapesLike;
 use Database\Factories\ProductFactory;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -16,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class Product extends Model
 {
     /** @use HasFactory<ProductFactory> */
-    use BelongsToTenant, HasFactory;
+    use BelongsToTenant, EscapesLike, HasFactory;
 
     public function category(): BelongsTo
     {
@@ -42,7 +43,7 @@ class Product extends Model
     public function scopeFiltered(Builder $query, array $filters): void
     {
         if (! empty($filters['q'])) {
-            $term = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $filters['q']).'%';
+            $term = self::containsPattern($filters['q']);
             $query->where(fn (Builder $search) => $search->where('name', 'ilike', $term)->orWhere('description', 'ilike', $term));
         }
         if (! empty($filters['category_id'])) {

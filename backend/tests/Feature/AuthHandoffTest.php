@@ -11,7 +11,6 @@ class AuthHandoffTest extends TenantTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->createShoppingTables();
     }
 
     public function test_staff_moves_from_the_central_login_to_their_business_with_a_one_time_code(): void

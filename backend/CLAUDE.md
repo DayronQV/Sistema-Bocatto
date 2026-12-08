@@ -131,4 +131,4 @@ Before relying on a package's API, confirm its installed version:
 - Read `../README.md` and `../Docs/ARCHITECTURE.md` for the approved setup. Do not introduce Inertia, Breeze or Livewire.
 - Run Docker Compose commands from the repository root. PHP/Composer run in `app`; Node/NPM run in `vite`.
 - Use `docker compose exec -T app php artisan test --compact` for backend tests and `docker compose run --rm --no-deps vite npm run build` for the frontend build.
-- Authentication is deferred to F03. The only current API endpoint is the public `/api/status`; tenant business operations are not implemented.
+- The API is complete: Sanctum Bearer-token authentication, a central login domain for staff, per-business subdomains, catalog, cart, demo payments, fulfillment, deliveries and the superadmin. `/api/status` is the public health endpoint. Tests that need PostgreSQL extend `Tests\TenantTestCase`, which runs the real migrations in a temporary schema.

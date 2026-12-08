@@ -16,7 +16,6 @@ class CentralLoginTest extends TenantTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->createShoppingTables();
     }
 
     public function test_business_owner_logs_in_from_the_central_domain_and_works_only_on_their_business(): void

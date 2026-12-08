@@ -17,7 +17,6 @@ class CatalogAdministrationTest extends TenantTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->createCatalogTables();
         Storage::fake('local');
     }
 

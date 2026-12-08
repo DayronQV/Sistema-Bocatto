@@ -541,7 +541,7 @@ docker compose exec -T app php artisan config:show business
 docker compose exec -T app php artisan config:show tenancy
 ```
 
-Las pruebas básicas usan SQLite en memoria, según `backend/phpunit.xml`.
-Las pruebas de integridad y aislamiento con PostgreSQL se incorporan con
-las entidades multitenant. El seguimiento de las fases está en
-`Docs/CHECKLIST.md`.
+Las pruebas sin base multitenant usan SQLite en memoria, según `backend/phpunit.xml`.
+Las de integridad y aislamiento corren en PostgreSQL con las migraciones reales del
+proyecto (`TenantTestCase`) y las ejecuta el flujo de CI de `.github/workflows/ci.yml`.
+El seguimiento de las fases está en `Docs/CHECKLIST.md`.

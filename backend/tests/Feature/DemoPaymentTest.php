@@ -31,7 +31,6 @@ class DemoPaymentTest extends TenantTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->createShoppingTables();
         $this->customer = $this->createAccount($this->business);
         [$this->product, $this->card] = app(TenantContext::class)->run($this->business, fn (): array => [
             Product::factory()->create(['price' => '8.50']),

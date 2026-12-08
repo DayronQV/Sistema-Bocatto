@@ -6,15 +6,33 @@ use App\Models\Tenant;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** Guarda el logo de cada negocio en su carpeta; el navegador nunca decide la ruta. */
 class TenantLogos
 {
+    /** Lado mayor, en píxeles, del logo guardado: se muestra pequeño, no necesita más. */
+    public const MAX_SIDE = 512;
+
+    /** Guarda el logo reducido y en WebP; si el servidor no puede procesarlo, conserva el archivo original. */
     public function store(UploadedFile $logo, Tenant $tenant): string
     {
-        $path = $logo->store('tenant-logos/'.$tenant->getKey(), 'local');
+        $directory = 'tenant-logos/'.$tenant->getKey();
+        $webp = WebpImages::encode((string) $logo->getRealPath(), self::MAX_SIDE, CatalogImages::WEBP_QUALITY);
+
+        if ($webp !== null) {
+            $path = $directory.'/'.Str::uuid().'.webp';
+
+            if (! Storage::disk('local')->put($path, $webp)) {
+                throw new RuntimeException('No se pudo guardar el logo del negocio.');
+            }
+
+            return $path;
+        }
+
+        $path = $logo->store($directory, 'local');
 
         if ($path === false) {
             throw new RuntimeException('No se pudo guardar el logo del negocio.');

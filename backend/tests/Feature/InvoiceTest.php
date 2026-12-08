@@ -27,7 +27,6 @@ class InvoiceTest extends TenantTestCase
     {
         parent::setUp();
         Storage::fake('local');
-        $this->createShoppingTables();
         $this->customer = $this->createAccount($this->business);
         $product = app(TenantContext::class)->run($this->business, function (): Product {
             DemoCard::factory()->create(['number_digest' => DemoCard::digest('9000000000000001'), 'last_four' => '0001']);

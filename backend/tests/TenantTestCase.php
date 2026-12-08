@@ -37,19 +37,7 @@ abstract class TenantTestCase extends TestCase
         $schema = 'tenant_test_'.Str::lower(Str::random(12));
         DB::statement('CREATE SCHEMA "'.$schema.'"');
         DB::statement('SET LOCAL search_path TO "'.$schema.'"');
-        foreach ([
-            '0001_01_01_000000_create_users_table.php',
-            '2026_12_04_173949_create_tenants_table.php',
-            '2026_12_09_000000_add_profile_to_tenants_table.php',
-            '2026_12_09_000100_create_platform_admins_table.php',
-            '2026_12_09_000200_create_personal_access_tokens_table.php',
-            '2026_12_04_191201_add_tenant_fields_to_users_table.php',
-            '2026_12_04_222042_add_auth_version_to_users_table.php',
-            '2026_12_05_045648_rename_worker_role_to_dispatcher.php',
-            '2026_12_08_000100_add_delivery_role_to_users.php',
-        ] as $migration) {
-            (require database_path('migrations/'.$migration))->up();
-        }
+        $this->runMigrations();
 
         $this->business = Tenant::factory()->create(['name' => 'Negocio de prueba', 'slug' => 'negocio-demo']);
         $this->other = Tenant::factory()->create(['slug' => 'otro-local']);
@@ -66,23 +54,17 @@ abstract class TenantTestCase extends TestCase
         ], $attributes))->refresh());
     }
 
-    /** Añade las tablas del catálogo solo a las pruebas que las necesitan. */
-    protected function createCatalogTables(): void
+    /**
+     * Ejecuta TODAS las migraciones del proyecto, en su orden real, dentro del esquema temporal: así las pruebas
+     * ven el mismo esquema que producción (incluidos los índices) sin listar migraciones a mano.
+     */
+    private function runMigrations(): void
     {
-        foreach (['2026_12_04_230648_create_categories_table.php', '2026_12_04_230656_create_products_table.php'] as $migration) {
-            (require database_path('migrations/'.$migration))->up();
-        }
-    }
+        $files = glob(database_path('migrations/*.php'));
+        sort($files);
 
-    /** Incorpora las tablas de compras sin modificar los esquemas de las pruebas anteriores. */
-    protected function createShoppingTables(): void
-    {
-        $this->createCatalogTables();
-        foreach (['2026_12_05_003842_create_carts_table.php', '2026_12_05_003849_create_cart_items_table.php', '2026_12_05_003855_create_orders_table.php', '2026_12_05_003902_create_order_items_table.php'] as $migration) {
-            (require database_path('migrations/'.$migration))->up();
-        }
-        foreach (['2026_12_05_012316_create_demo_cards_table.php', '2026_12_05_012322_create_payment_attempts_table.php', '2026_12_05_012333_create_order_status_history_table.php', '2026_12_05_012339_restrict_order_payment_states.php', '2026_12_07_000000_adjust_fulfillment_to_three_states.php', '2026_12_08_000000_add_delivery_location_to_orders.php', '2026_12_08_000200_add_delivery_id_to_orders.php', '2026_12_10_000000_add_invoice_to_orders_table.php'] as $migration) {
-            (require database_path('migrations/'.$migration))->up();
+        foreach ($files as $file) {
+            (require $file)->up();
         }
     }
 

@@ -5,6 +5,7 @@ use App\Http\Middleware\EnsurePlatformAdmin;
 use App\Http\Middleware\RequireRole;
 use App\Http\Middleware\ResolveCentralTenant;
 use App\Http\Middleware\ResolveTenant;
+use App\Http\TrustedProxies;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
@@ -21,9 +22,10 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         // Detrás de un balanceador o proxy inverso (nginx, Cloudflare) el límite de solicitudes por IP y el esquema https
-        // dependen de los encabezados X-Forwarded-*; TRUSTED_PROXIES admite '*' o una lista de IP/CIDR separada por comas.
-        if (($proxies = env('TRUSTED_PROXIES')) !== null && $proxies !== '') {
-            $middleware->trustProxies(at: $proxies === '*' ? '*' : array_map('trim', explode(',', $proxies)));
+        // dependen de los encabezados X-Forwarded-*; TRUSTED_PROXIES admite «cloudflare», IP/CIDR separadas por comas o '*'
+        // (este último solo en desarrollo: cualquiera podría falsificar su IP y evadir los límites de uso).
+        if (($proxies = TrustedProxies::resolve(env('TRUSTED_PROXIES'))) !== null) {
+            $middleware->trustProxies(at: $proxies);
         }
 
         // Las rutas de negocio requieren un tenant válido en el subdominio.

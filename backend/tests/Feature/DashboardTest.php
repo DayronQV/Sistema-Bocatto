@@ -8,6 +8,7 @@ use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\Tenant;
 use App\Tenancy\TenantContext;
+use Illuminate\Support\Carbon;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TenantTestCase;
 
@@ -16,7 +17,6 @@ class DashboardTest extends TenantTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->createShoppingTables();
     }
 
     public function test_administrator_sees_the_summary_of_their_own_business(): void
@@ -47,6 +47,21 @@ class DashboardTest extends TenantTestCase
             ->assertJsonCount(7, 'data.sales_last_7_days');
         $this->assertSame('25.00', collect($response->json('data.sales_last_7_days'))->last()['total']);
         $this->assertSame(0, collect($response->json('data.sales_last_7_days'))->first()['orders']);
+    }
+
+    public function test_an_evening_sale_counts_on_the_local_day_of_the_business(): void
+    {
+        // 22:30 del 14 de junio en Guayaquil (UTC-5) ya es el 15 en UTC: la venta debe quedar en el día local.
+        $this->travelTo(Carbon::parse('2026-06-15 03:30:00', 'UTC'));
+        app(TenantContext::class)->run($this->business, fn () => Order::factory()->create([
+            'payment_status' => 'paid', 'fulfillment_status' => 'preparing', 'total' => '12.00',
+        ]));
+        $cookies = [];
+        $this->loginAs($cookies, $this->administrator)->assertOk();
+
+        $last = collect($this->requestTo($cookies, $this->business, 'GET', '/api/admin/dashboard')->assertOk()->json('data.sales_last_7_days'))->last();
+
+        $this->assertSame(['date' => '2026-06-14', 'orders' => 1, 'total' => '12.00'], $last);
     }
 
     public function test_pending_orders_do_not_count_as_sales(): void

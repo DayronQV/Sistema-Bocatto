@@ -85,9 +85,9 @@ class DashboardController extends Controller
             $from->copy()->addDays($offset)->toDateString() => ['orders' => 0, 'cents' => 0],
         ]);
 
-        // Agrupa en PostgreSQL por día local del negocio: no trae los pedidos a PHP.
+        // Agrupa en PostgreSQL por día local del negocio (created_at es timestamptz: una sola conversión de zona); no trae los pedidos a PHP.
         $rows = $query->where('created_at', '>=', $from)
-            ->selectRaw('(created_at at time zone ? at time zone ?)::date as day, count(*) as orders, sum(total) as total', [config('app.timezone'), $timezone])
+            ->selectRaw('(created_at at time zone ?)::date as day, count(*) as orders, sum(total) as total', [$timezone])
             ->groupBy('day')->get();
 
         foreach ($rows as $row) {

@@ -31,7 +31,6 @@ class FulfillmentTest extends TenantTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->createShoppingTables();
         $this->customer = $this->createAccount($this->business);
         $this->dispatcher = $this->createAccount($this->business, ['role' => 'dispatcher', 'email' => 'despacho@example.com']);
         $this->courier = $this->createAccount($this->business, ['role' => 'delivery', 'email' => 'repartidor@example.com']);

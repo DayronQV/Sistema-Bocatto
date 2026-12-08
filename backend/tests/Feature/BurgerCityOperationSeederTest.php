@@ -26,7 +26,6 @@ class BurgerCityOperationSeederTest extends TenantTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->createShoppingTables();
         Storage::fake('local');
         Queue::fake();
     }

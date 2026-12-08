@@ -23,7 +23,6 @@ class CheckoutTest extends TenantTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->createShoppingTables();
         $this->customer = $this->createAccount($this->business);
         $this->product = app(TenantContext::class)->run($this->business, fn () => Product::factory()->create(['name' => 'Pizza original', 'price' => '8.50']));
         $this->loginAs($this->cookies, $this->customer)->assertOk();

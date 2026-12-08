@@ -26,7 +26,8 @@ datos, en `pgdata`. **Ambos volúmenes deben respaldarse.**
 2. Un dominio con DNS **comodín**: `tudominio.com` y `*.tudominio.com` apuntando a la IP del VPS.
    Cada negocio vive en `{codigo}.tudominio.com` y la plataforma, en `tudominio.com`.
 3. HTTPS con un certificado comodín. Opciones: poner **Cloudflare** delante (proxy activado, SSL
-   «Full»; mantener `TRUSTED_PROXIES=*`) o terminar TLS en el servidor con un certificado comodín
+   «Full (strict)»; dejar `TRUSTED_PROXIES=cloudflare`, que solo confía en los rangos publicados de Cloudflare, y en el
+   firewall del VPS abrir 80/443 únicamente a esos rangos, https://www.cloudflare.com/ips) o terminar TLS en el servidor con un certificado comodín
    (Let's Encrypt con validación DNS) y un proxy inverso hacia el puerto `WEB_PORT`. Sin HTTPS los tokens
    viajarían en claro.
 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\CheckoutRequest;
 use App\Http\Resources\OrderResource;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Services\Checkout;
 use App\Services\InvoiceGenerator;
 use Illuminate\Http\JsonResponse;
@@ -36,7 +37,7 @@ class OrderController extends Controller
                 if ($digits !== '' && ctype_digit($digits)) {
                     $query->orWhere('id', (int) $digits);
                 }
-                $query->orWhereHas('items', fn ($items) => $items->where('product_name', 'ilike', '%'.$search.'%'));
+                $query->orWhereHas('items', fn ($items) => $items->where('product_name', 'ilike', OrderItem::containsPattern($search)));
             });
         }
 
