@@ -46,4 +46,5 @@ CMD ["php-fpm"]
 # ---------- Servidor web: nginx con el frontend ----------
 FROM nginx:1.27-alpine AS web
 COPY docker/prod/nginx.conf /etc/nginx/conf.d/default.conf
+COPY docker/prod/nginx-locations.conf /etc/nginx/snippets/bocatto-locations.conf
 COPY --from=frontend /app/dist /var/www/frontend

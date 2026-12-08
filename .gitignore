@@ -16,3 +16,6 @@ Thumbs.db
 
 # Registros de ejecución
 *.log
+
+# Certificado de origen y su llave privada (producción)
+certs/
