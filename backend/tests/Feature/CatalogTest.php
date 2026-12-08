@@ -123,7 +123,7 @@ class CatalogTest extends TenantTestCase
         $product = app(TenantContext::class)->run($this->business, function (): Product {
             $product = Product::factory()->create();
             $product->image_path = 'catalog/'.$this->business->id.'/image.png';
-            Storage::disk('local')->put($product->image_path, file_get_contents(database_path('seeders/assets/bocatto/pizza.png')));
+            Storage::disk('local')->put($product->image_path, file_get_contents(base_path('tests/Fixtures/pizza.png')));
             $product->save();
 
             return $product;
@@ -141,7 +141,7 @@ class CatalogTest extends TenantTestCase
         $product = app(TenantContext::class)->run($this->business, function (): Product {
             $product = Product::factory()->create();
             $product->image_path = 'catalog/'.$this->business->id.'/original.png';
-            Storage::disk('local')->put($product->image_path, file_get_contents(database_path('seeders/assets/bocatto/pizza.png')));
+            Storage::disk('local')->put($product->image_path, file_get_contents(base_path('tests/Fixtures/pizza.png')));
             $product->save();
 
             return $product;
@@ -168,6 +168,31 @@ class CatalogTest extends TenantTestCase
         $this->assertNotSame($etag, $changed->headers->get('ETag'));
         app(TenantContext::class)->run($this->business, fn () => $product->update(['is_active' => false]));
         $this->requestTo($cookies, $this->business, 'GET', $path, [], ['If-None-Match' => $changed->headers->get('ETag')])->assertNotFound();
+    }
+
+    public function test_versioned_image_addresses_are_cached_by_the_browser_but_stale_ones_revalidate(): void
+    {
+        $product = app(TenantContext::class)->run($this->business, function (): Product {
+            $product = Product::factory()->create();
+            $product->image_path = 'catalog/'.$this->business->id.'/foto.png';
+            Storage::disk('local')->put($product->image_path, file_get_contents(base_path('tests/Fixtures/pizza.png')));
+            $product->save();
+
+            return $product;
+        });
+        $cookies = [];
+        $this->loginAs($cookies, $this->customer)->assertOk();
+
+        // La dirección que entrega el catálogo lleva la versión vigente y se puede guardar una semana.
+        $url = $this->requestTo($cookies, $this->business, 'GET', '/api/catalog/products/'.$product->id)->assertOk()->json('data.image_url');
+        $versioned = $this->requestTo($cookies, $this->business, 'GET', parse_url($url, PHP_URL_PATH).'?'.parse_url($url, PHP_URL_QUERY))->assertOk();
+        $this->assertStringContainsString('public', $versioned->headers->get('Cache-Control'));
+        $this->assertStringContainsString('max-age=604800', $versioned->headers->get('Cache-Control'));
+
+        // Con una versión vieja o inventada se vuelve a validar la visibilidad en cada visita.
+        $stale = $this->requestTo($cookies, $this->business, 'GET', parse_url($url, PHP_URL_PATH).'?v=0')->assertOk();
+        $this->assertStringContainsString('no-cache', $stale->headers->get('Cache-Control'));
+        $this->assertStringNotContainsString('public', $stale->headers->get('Cache-Control'));
     }
 
     public function test_catalog_models_reject_queries_without_a_business(): void
@@ -207,7 +232,7 @@ class CatalogTest extends TenantTestCase
         $product = app(TenantContext::class)->run($this->business, function (): Product {
             $product = Product::factory()->create();
             $product->image_path = 'catalog/'.$this->business->id.'/image.png';
-            Storage::disk('local')->put($product->image_path, file_get_contents(database_path('seeders/assets/bocatto/pizza.png')));
+            Storage::disk('local')->put($product->image_path, file_get_contents(base_path('tests/Fixtures/pizza.png')));
             $product->save();
 
             return $product;

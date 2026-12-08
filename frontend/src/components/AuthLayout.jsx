@@ -24,7 +24,7 @@ export default function AuthLayout({ children }) {
             <li><Icon name="users" />Controla tu equipo de trabajo</li>
           </ul>
           <div className="saas-gold-wave" aria-hidden="true" />
-          <img className="saas-food" src="/brands/bocatto/menu-burger.png" alt="" width="1280" height="1280" />
+          <img className="saas-food" src="/brands/bocatto/menu-burger.webp" alt="" width="512" height="512" decoding="async" />
         </aside>
         <div className="saas-form-panel">
           <div className="saas-mobile-brand"><img src="/brands/bocatto/platform-logo.svg" alt="" width="48" height="40" />BOCATTO</div>

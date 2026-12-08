@@ -6,7 +6,11 @@ RUN apk add --no-cache \
     libpq-dev \
     icu-dev \
     libzip-dev \
-    && docker-php-ext-install pdo_pgsql intl zip
+    libwebp-dev \
+    libjpeg-turbo-dev \
+    libpng-dev \
+    && docker-php-ext-configure gd --with-webp --with-jpeg \
+    && docker-php-ext-install pdo_pgsql intl zip gd
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 

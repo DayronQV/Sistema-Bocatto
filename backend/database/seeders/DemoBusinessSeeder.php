@@ -117,8 +117,8 @@ abstract class DemoBusinessSeeder extends Seeder
                 continue;
             }
 
-            $path = 'catalog/'.$tenant->id.'/'.Str::uuid().'.png';
-            $this->copyAsset('bocatto/'.$image.'.png', $path);
+            $path = 'catalog/'.$tenant->id.'/'.Str::uuid().'.webp';
+            $this->copyAsset('bocatto/'.$image.'.webp', $path);
             $createdPaths[] = $path;
 
             $product->image_path = $path;

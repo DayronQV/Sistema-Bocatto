@@ -126,6 +126,23 @@ class CatalogAdministrationTest extends TenantTestCase
         Storage::disk('local')->assertMissing($second);
     }
 
+    public function test_uploaded_photos_are_stored_as_webp_no_larger_than_the_display_size(): void
+    {
+        $category = app(TenantContext::class)->run($this->business, fn () => Category::factory()->create());
+        $cookies = [];
+        $this->loginAs($cookies, $this->administrator)->assertOk();
+
+        // La fotografía de prueba mide 1600x1200: se reduce a 1000x750 y se guarda como WebP, mucho más liviana.
+        $id = $this->requestTo($cookies, $this->business, 'POST', '/api/admin/products', $this->productData($category->id, ['image' => $this->image()]))
+            ->assertCreated()->json('data.id');
+        $path = DB::table('products')->where('id', $id)->value('image_path');
+
+        $this->assertStringEndsWith('.webp', $path);
+        [$width, $height] = array_values(getimagesizefromstring(Storage::disk('local')->get($path)));
+        $this->assertSame([1000, 750], [$width, $height]);
+        $this->assertSame('image/webp', getimagesizefromstring(Storage::disk('local')->get($path))['mime']);
+    }
+
     public function test_svg_disguised_files_oversized_uploads_and_arbitrary_paths_are_rejected(): void
     {
         $category = app(TenantContext::class)->run($this->business, fn () => Category::factory()->create());
@@ -169,6 +186,6 @@ class CatalogAdministrationTest extends TenantTestCase
 
     private function image(): UploadedFile
     {
-        return UploadedFile::fake()->createWithContent('pizza.png', file_get_contents(database_path('seeders/assets/bocatto/pizza.png')));
+        return UploadedFile::fake()->createWithContent('pizza.png', file_get_contents(base_path('tests/Fixtures/pizza.png')));
     }
 }
