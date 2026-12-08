@@ -6,16 +6,17 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 
-/** Ejecuta las pruebas de acceso en un esquema temporal y simula navegadores con cookies separadas. */
+/** Ejecuta las pruebas de acceso en un esquema temporal y simula clientes con tokens separados. */
 abstract class TenantTestCase extends TestCase
 {
     use DatabaseTransactions;
 
-    protected Tenant $bocatto;
+    protected Tenant $business;
 
     protected Tenant $other;
 
@@ -39,16 +40,20 @@ abstract class TenantTestCase extends TestCase
         foreach ([
             '0001_01_01_000000_create_users_table.php',
             '2026_12_04_173949_create_tenants_table.php',
+            '2026_12_09_000000_add_profile_to_tenants_table.php',
+            '2026_12_09_000100_create_platform_admins_table.php',
+            '2026_12_09_000200_create_personal_access_tokens_table.php',
             '2026_12_04_191201_add_tenant_fields_to_users_table.php',
             '2026_12_04_222042_add_auth_version_to_users_table.php',
             '2026_12_05_045648_rename_worker_role_to_dispatcher.php',
+            '2026_12_08_000100_add_delivery_role_to_users.php',
         ] as $migration) {
             (require database_path('migrations/'.$migration))->up();
         }
 
-        $this->bocatto = Tenant::factory()->create(['name' => 'BOCATTO', 'slug' => 'bocatto']);
+        $this->business = Tenant::factory()->create(['name' => 'Negocio de prueba', 'slug' => 'negocio-demo']);
         $this->other = Tenant::factory()->create(['slug' => 'otro-local']);
-        $this->administrator = $this->createAccount($this->bocatto, ['role' => 'admin', 'email' => 'admin@example.com']);
+        $this->administrator = $this->createAccount($this->business, ['role' => 'admin', 'email' => 'admin@example.com']);
         $this->otherAdministrator = $this->createAccount($this->other, ['role' => 'admin', 'email' => 'admin@example.com']);
     }
 
@@ -76,27 +81,46 @@ abstract class TenantTestCase extends TestCase
         foreach (['2026_12_05_003842_create_carts_table.php', '2026_12_05_003849_create_cart_items_table.php', '2026_12_05_003855_create_orders_table.php', '2026_12_05_003902_create_order_items_table.php'] as $migration) {
             (require database_path('migrations/'.$migration))->up();
         }
-        foreach (['2026_12_05_012316_create_demo_cards_table.php', '2026_12_05_012322_create_payment_attempts_table.php', '2026_12_05_012333_create_order_status_history_table.php', '2026_12_05_012339_restrict_order_payment_states.php', '2026_12_07_000000_adjust_fulfillment_to_three_states.php'] as $migration) {
+        foreach (['2026_12_05_012316_create_demo_cards_table.php', '2026_12_05_012322_create_payment_attempts_table.php', '2026_12_05_012333_create_order_status_history_table.php', '2026_12_05_012339_restrict_order_payment_states.php', '2026_12_07_000000_adjust_fulfillment_to_three_states.php', '2026_12_08_000000_add_delivery_location_to_orders.php', '2026_12_08_000200_add_delivery_id_to_orders.php', '2026_12_10_000000_add_invoice_to_orders_table.php'] as $migration) {
             (require database_path('migrations/'.$migration))->up();
         }
     }
 
-    /** La sesión en memoria se limpia antes de cargar la cookie de cada navegador simulado. */
+    /** Petición a un negocio por su subdominio. */
     protected function requestTo(array &$cookies, Tenant $tenant, string $method, string $path, array $data = [], array $headers = []): TestResponse
     {
-        app('session')->driver()->flush();
-        $this->defaultCookies = [];
-        $this->unencryptedCookies = $cookies;
-        $this->withCredentials();
+        return $this->requestToHost($cookies, 'http://'.$tenant->slug.'.localhost', $method, $path, $data, $headers);
+    }
 
-        $response = $this->json($method, 'http://'.$tenant->slug.'.localhost'.$path, $data, $headers);
+    /** Petición al dominio central de la plataforma, donde entra el personal de todos los negocios. */
+    protected function requestToCentral(array &$cookies, string $method, string $path, array $data = [], array $headers = []): TestResponse
+    {
+        return $this->requestToHost($cookies, 'http://localhost', $method, $path, $data, $headers);
+    }
 
-        foreach ($response->headers->getCookies() as $cookie) {
-            if ($cookie->getExpiresTime() !== 0 && $cookie->getExpiresTime() < time()) {
-                unset($cookies[$cookie->getName()]);
-            } else {
-                $cookies[$cookie->getName()] = $cookie->getValue();
+    /**
+     * Simula un navegador con un token Bearer: `$cookies['token']` guarda el token que entregó el login
+     * y se envía en la cabecera Authorization; el cierre de sesión lo descarta.
+     */
+    private function requestToHost(array &$cookies, string $origin, string $method, string $path, array $data, array $headers): TestResponse
+    {
+        Auth::forgetGuards();
+
+        if (isset($cookies['token'])) {
+            $headers['Authorization'] = 'Bearer '.$cookies['token'];
+        }
+
+        $response = $this->json($method, $origin.$path, $data, $headers);
+
+        if (str_contains((string) $response->headers->get('Content-Type'), 'json')) {
+            $token = $response->json('meta.token');
+            if (is_string($token)) {
+                $cookies['token'] = $token;
             }
+        }
+
+        if ($method === 'POST' && $response->getStatusCode() === 200 && preg_match('#/(auth|platform)/logout$#', $path) === 1) {
+            unset($cookies['token']);
         }
 
         return $response;

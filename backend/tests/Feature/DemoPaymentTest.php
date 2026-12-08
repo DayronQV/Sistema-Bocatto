@@ -7,7 +7,6 @@ use App\Models\OrderStatusHistory;
 use App\Models\Product;
 use App\Models\User;
 use App\Tenancy\TenantContext;
-use Database\Seeders\DemoCardSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -33,14 +32,14 @@ class DemoPaymentTest extends TenantTestCase
     {
         parent::setUp();
         $this->createShoppingTables();
-        $this->customer = $this->createAccount($this->bocatto);
-        [$this->product, $this->card] = app(TenantContext::class)->run($this->bocatto, fn (): array => [
+        $this->customer = $this->createAccount($this->business);
+        [$this->product, $this->card] = app(TenantContext::class)->run($this->business, fn (): array => [
             Product::factory()->create(['price' => '8.50']),
             DemoCard::factory()->create(['number_digest' => DemoCard::digest('9000000000000001'), 'last_four' => '0001']),
         ]);
         $this->loginAs($this->cookies, $this->customer)->assertOk();
-        $this->requestTo($this->cookies, $this->bocatto, 'GET', '/api/cart');
-        $this->cart = $this->requestTo($this->cookies, $this->bocatto, 'POST', '/api/cart/items', [
+        $this->requestTo($this->cookies, $this->business, 'GET', '/api/cart');
+        $this->cart = $this->requestTo($this->cookies, $this->business, 'POST', '/api/cart/items', [
             'revision' => 1, 'product_id' => $this->product->id, 'quantity' => 2,
         ])->assertOk()->json('data');
         $this->orderId = $this->placeOrder();
@@ -55,24 +54,24 @@ class DemoPaymentTest extends TenantTestCase
         $this->assertDatabaseHas('demo_cards', ['id' => $this->card->id, 'balance' => '83.00']);
         $this->assertDatabaseCount('order_status_history', 1);
         $this->assertDatabaseHas('order_status_history', ['order_id' => $this->orderId, 'actor_id' => $this->customer->id, 'to_status' => 'preparing']);
-        $this->requestTo($this->cookies, $this->bocatto, 'GET', '/api/cart')->assertOk()->assertJsonCount(0, 'data.items');
+        $this->requestTo($this->cookies, $this->business, 'GET', '/api/cart')->assertOk()->assertJsonCount(0, 'data.items');
         $response->assertDontSee('9000000000000001')->assertJsonMissingPath('data.attempt.request_digest')
             ->assertJsonMissingPath('data.attempt.card_number')->assertJsonMissingPath('data.attempt.cvv');
         Log::shouldHaveReceived('info')->with('payment.result', \Mockery::on(fn (array $context): bool => ! isset($context['card_number'], $context['cvv']) && $context['amount'] === '17.00'
         ))->once();
-        $this->requestTo($this->cookies, $this->bocatto, 'GET', '/api/orders/'.$this->orderId)
+        $this->requestTo($this->cookies, $this->business, 'GET', '/api/orders/'.$this->orderId)
             ->assertOk()->assertJsonPath('data.approved_payment.last_four', '0001')->assertJsonCount(1, 'data.status_history');
     }
 
     public function test_order_history_lists_only_paid_orders_with_stats(): void
     {
         // Un pedido confirmado pero no pagado no se registra en el historial.
-        $this->requestTo($this->cookies, $this->bocatto, 'GET', '/api/orders')
+        $this->requestTo($this->cookies, $this->business, 'GET', '/api/orders')
             ->assertOk()->assertJsonCount(0, 'data')->assertJsonPath('stats.total', 0);
 
         $this->pay()->assertCreated();
 
-        $this->requestTo($this->cookies, $this->bocatto, 'GET', '/api/orders')
+        $this->requestTo($this->cookies, $this->business, 'GET', '/api/orders')
             ->assertOk()->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $this->orderId)
             ->assertJsonPath('data.0.fulfillment_status', 'preparing')
@@ -80,7 +79,7 @@ class DemoPaymentTest extends TenantTestCase
             ->assertJsonPath('stats.on_way', 0)->assertJsonPath('stats.delivered', 0);
 
         // El filtro por estado respeta el flujo de atención.
-        $this->requestTo($this->cookies, $this->bocatto, 'GET', '/api/orders?status=delivered')
+        $this->requestTo($this->cookies, $this->business, 'GET', '/api/orders?status=delivered')
             ->assertOk()->assertJsonCount(0, 'data');
     }
 
@@ -114,7 +113,7 @@ class DemoPaymentTest extends TenantTestCase
     #[TestWith(['unknown_card', [], ['card_number' => '9000000000000099']])]
     public function test_declined_payment_keeps_balance_cart_and_order_without_attention(string $code, array $attributes, array $input): void
     {
-        app(TenantContext::class)->run($this->bocatto, fn () => $this->card->update($attributes));
+        app(TenantContext::class)->run($this->business, fn () => $this->card->update($attributes));
         $before = DB::table('demo_cards')->where('id', $this->card->id)->value('balance');
         $this->pay($this->data($input))->assertCreated()->assertJsonPath('data.attempt.result_code', $code)
             ->assertJsonPath('data.order.payment_status', 'failed')->assertJsonPath('data.order.fulfillment_status', null)
@@ -141,7 +140,7 @@ class DemoPaymentTest extends TenantTestCase
         DB::table('orders')->where('id', $this->orderId)->update(['created_at' => now()->subHours(24)]);
         $this->pay()->assertConflict();
         $this->assertDatabaseCount('payment_attempts', 0);
-        $this->cart = $this->requestTo($this->cookies, $this->bocatto, 'POST', '/api/cart/reopen')->assertOk()->json('data');
+        $this->cart = $this->requestTo($this->cookies, $this->business, 'POST', '/api/cart/reopen')->assertOk()->json('data');
         $this->orderId = $this->placeOrder();
         $this->pay()->assertCreated()->assertJsonPath('data.attempt.outcome', 'approved');
     }
@@ -149,32 +148,32 @@ class DemoPaymentTest extends TenantTestCase
     public function test_replaced_or_modified_cart_cannot_be_paid(): void
     {
         $original = $this->orderId;
-        $this->cart = $this->requestTo($this->cookies, $this->bocatto, 'POST', '/api/cart/reopen')->assertOk()->json('data');
+        $this->cart = $this->requestTo($this->cookies, $this->business, 'POST', '/api/cart/reopen')->assertOk()->json('data');
         $this->pay()->assertConflict();
         $this->orderId = $this->placeOrder();
-        $this->requestTo($this->cookies, $this->bocatto, 'POST', '/api/orders/'.$original.'/payments', $this->data())->assertConflict();
+        $this->requestTo($this->cookies, $this->business, 'POST', '/api/orders/'.$original.'/payments', $this->data())->assertConflict();
         $this->pay()->assertCreated();
     }
 
     public function test_snapshot_price_is_preserved_but_unavailable_products_cannot_be_paid(): void
     {
-        app(TenantContext::class)->run($this->bocatto, fn () => $this->product->update(['price' => '50.00']));
+        app(TenantContext::class)->run($this->business, fn () => $this->product->update(['price' => '50.00']));
         $this->pay()->assertCreated()->assertJsonPath('data.attempt.amount', '17.00');
     }
 
     public function test_unavailable_product_blocks_payment_without_consuming_an_attempt(): void
     {
-        app(TenantContext::class)->run($this->bocatto, fn () => $this->product->update(['is_available' => false]));
+        app(TenantContext::class)->run($this->business, fn () => $this->product->update(['is_available' => false]));
         $this->pay()->assertConflict();
         $this->assertDatabaseCount('payment_attempts', 0);
     }
 
     public function test_other_customers_tenants_and_roles_cannot_pay_someone_elses_order(): void
     {
-        $customer = $this->createAccount($this->bocatto);
+        $customer = $this->createAccount($this->business);
         $cookies = [];
         $this->loginAs($cookies, $customer);
-        $this->requestTo($cookies, $this->bocatto, 'POST', '/api/orders/'.$this->orderId.'/payments', $this->data())->assertNotFound();
+        $this->requestTo($cookies, $this->business, 'POST', '/api/orders/'.$this->orderId.'/payments', $this->data())->assertNotFound();
         $foreign = $this->createAccount($this->other);
         $cookies = [];
         $this->loginAs($cookies, $foreign);
@@ -182,9 +181,9 @@ class DemoPaymentTest extends TenantTestCase
         $this->requestTo($cookies, $this->other, 'POST', '/api/orders/'.$this->orderId.'/payments', $this->data())->assertNotFound();
         $cookies = [];
         $this->loginAs($cookies, $this->administrator);
-        $this->requestTo($cookies, $this->bocatto, 'POST', '/api/orders/'.$this->orderId.'/payments', $this->data())->assertForbidden();
+        $this->requestTo($cookies, $this->business, 'POST', '/api/orders/'.$this->orderId.'/payments', $this->data())->assertForbidden();
         $anonymous = [];
-        $this->requestTo($anonymous, $this->bocatto, 'POST', '/api/orders/'.$this->orderId.'/payments', $this->data())->assertUnauthorized();
+        $this->requestTo($anonymous, $this->business, 'POST', '/api/orders/'.$this->orderId.'/payments', $this->data())->assertUnauthorized();
         $this->assertDatabaseCount('payment_attempts', 0);
     }
 
@@ -209,30 +208,9 @@ class DemoPaymentTest extends TenantTestCase
         $this->assertDatabaseHas('orders', ['id' => $this->orderId, 'payment_status' => 'pending']);
     }
 
-    public function test_demo_seeder_creates_ten_cards_only_in_bocatto_and_never_refills_balances(): void
-    {
-        $this->seed(DemoCardSeeder::class);
-        $this->assertSame(10, DB::table('demo_cards')->where('tenant_id', $this->bocatto->id)->count());
-        $this->assertSame(5, DB::table('demo_cards')->where('balance', '100.00')->count());
-        $this->assertSame(5, DB::table('demo_cards')->where('balance', '0.00')->count());
-        $this->pay()->assertCreated();
-        $this->seed(DemoCardSeeder::class);
-        $this->assertDatabaseHas('demo_cards', ['id' => $this->card->id, 'balance' => '83.00']);
-        $this->assertSame(0, DB::table('demo_cards')->where('tenant_id', $this->other->id)->count());
-        $this->requestTo($this->cookies, $this->bocatto, 'GET', '/api/payment-cards')
-            ->assertOk()->assertJsonCount(10, 'data')->assertDontSee('9000000000000001')->assertDontSee('cvv_hash')->assertDontSee('number_digest');
-    }
-
-    public function test_csrf_is_required_for_payment(): void
-    {
-        $this->app->detectEnvironment(fn (): string => 'local');
-        $this->pay()->assertStatus(419);
-        $this->assertDatabaseCount('payment_attempts', 0);
-    }
-
     private function pay(?array $data = null): TestResponse
     {
-        return $this->requestTo($this->cookies, $this->bocatto, 'POST', '/api/orders/'.$this->orderId.'/payments', $data ?? $this->data());
+        return $this->requestTo($this->cookies, $this->business, 'POST', '/api/orders/'.$this->orderId.'/payments', $data ?? $this->data());
     }
 
     private function data(array $overrides = []): array
@@ -243,7 +221,7 @@ class DemoPaymentTest extends TenantTestCase
 
     private function placeOrder(): int
     {
-        return $this->requestTo($this->cookies, $this->bocatto, 'POST', '/api/orders', [
+        return $this->requestTo($this->cookies, $this->business, 'POST', '/api/orders', [
             'checkout_key' => Str::uuid()->toString(), 'cart_revision' => $this->cart['revision'], 'cart_fingerprint' => $this->cart['fingerprint'],
             'billing_name' => 'Cliente de prueba', 'billing_email' => 'cliente@example.com', 'document_number' => '0102030405',
             'delivery_phone' => '0991234567', 'delivery_address' => 'Calle de prueba 123', 'delivery_reference' => 'Casa ficticia',

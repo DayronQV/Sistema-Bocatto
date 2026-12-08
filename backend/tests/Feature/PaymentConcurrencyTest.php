@@ -61,11 +61,8 @@ Illuminate\Support\Facades\DB::purge('pgsql');
 try {
     $result = app(App\Tenancy\TenantContext::class)->run(App\Models\Tenant::findOrFail($input['tenant']), function () use ($input) {
         $user = App\Models\User::findOrFail($input['customer']);
-        $session = new Illuminate\Session\Store('race', new Illuminate\Session\ArraySessionHandler(120));
-        $session->start();
-        $session->put('auth_version', $user->auth_version);
+        $user->withAccessToken($user->createToken('race')->accessToken);
         $request = Illuminate\Http\Request::create('/', 'POST');
-        $request->setLaravelSession($session);
         $request->setUserResolver(fn () => $user);
         while (microtime(true) < $input['start_at']) { usleep(1000); }
         return app(App\Services\DemoPayments::class)->pay($request, $input['order'], [

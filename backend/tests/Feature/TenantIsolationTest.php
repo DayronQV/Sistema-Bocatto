@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Tenancy\TenantContext;
-use Database\Seeders\TenantSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\JsonResponse;
@@ -45,13 +44,13 @@ class TenantIsolationTest extends TestCase
         DB::statement('SET LOCAL search_path TO "'.$schema.'"');
         (require database_path('migrations/0001_01_01_000000_create_users_table.php'))->up();
         (require database_path('migrations/2026_12_04_173949_create_tenants_table.php'))->up();
+        (require database_path('migrations/2026_12_09_000000_add_profile_to_tenants_table.php'))->up();
         (require database_path('migrations/2026_12_04_191201_add_tenant_fields_to_users_table.php'))->up();
-        app(TenantSeeder::class)->run();
 
-        $this->first = Tenant::where('slug', 'bocatto')->sole();
-        $this->second = Tenant::where('slug', 'otro-local')->sole();
-        $this->firstUser = $this->context()->run($this->first, fn () => User::sole());
-        $this->secondUser = $this->context()->run($this->second, fn () => User::sole());
+        $this->first = Tenant::create(['name' => 'Negocio uno', 'slug' => 'negocio-uno']);
+        $this->second = Tenant::create(['name' => 'Negocio dos', 'slug' => 'negocio-dos']);
+        $this->firstUser = $this->createAdministrator($this->first, 'admin@negocio-uno.example');
+        $this->secondUser = $this->createAdministrator($this->second, 'admin@negocio-dos.example');
 
         Route::middleware(['api', 'tenant'])->group(function (): void {
             Route::get('/api/_isolation/users', fn (): JsonResponse => response()->json([
@@ -182,7 +181,7 @@ class TenantIsolationTest extends TestCase
             $this->secondUser->deleteQuietly();
         });
 
-        $this->assertDatabaseHas('users', ['id' => $this->secondUser->id, 'name' => 'Administrador del segundo local']);
+        $this->assertDatabaseHas('users', ['id' => $this->secondUser->id, 'name' => 'Administrador de prueba']);
     }
 
     public function test_low_level_insert_cannot_choose_a_different_business(): void
@@ -221,23 +220,23 @@ class TenantIsolationTest extends TestCase
 
     public function test_http_requests_use_host_and_ignore_browser_tenant_identifiers(): void
     {
-        $this->getJson('http://bocatto.localhost/api/_isolation/users?tenant_id='.$this->second->id)
-            ->assertOk()->assertExactJson(['emails' => ['admin@bocatto.example']]);
-        $this->getJson('http://otro-local.localhost/api/_isolation/users')
-            ->assertOk()->assertExactJson(['emails' => ['admin@otro-local.example']]);
+        $this->getJson('http://negocio-uno.localhost/api/_isolation/users?tenant_id='.$this->second->id)
+            ->assertOk()->assertExactJson(['emails' => ['admin@negocio-uno.example']]);
+        $this->getJson('http://negocio-dos.localhost/api/_isolation/users')
+            ->assertOk()->assertExactJson(['emails' => ['admin@negocio-dos.example']]);
         $this->assertNull($this->context()->get());
     }
 
     public function test_route_model_binding_rejects_ids_from_another_business(): void
     {
-        $this->getJson('http://bocatto.localhost/api/_isolation/users/'.$this->firstUser->id)
-            ->assertOk()->assertJsonPath('email', 'admin@bocatto.example');
-        $this->getJson('http://bocatto.localhost/api/_isolation/users/'.$this->secondUser->id)->assertNotFound();
+        $this->getJson('http://negocio-uno.localhost/api/_isolation/users/'.$this->firstUser->id)
+            ->assertOk()->assertJsonPath('email', 'admin@negocio-uno.example');
+        $this->getJson('http://negocio-uno.localhost/api/_isolation/users/'.$this->secondUser->id)->assertNotFound();
     }
 
     public function test_http_write_ignores_a_tenant_id_supplied_by_the_browser(): void
     {
-        $response = $this->postJson('http://bocatto.localhost/api/_isolation/users', [
+        $response = $this->postJson('http://negocio-uno.localhost/api/_isolation/users', [
             'name' => 'Cliente',
             'email' => 'cliente@example.com',
             'password' => 'Clave12345!',
@@ -256,10 +255,10 @@ class TenantIsolationTest extends TestCase
 
     public function test_exception_does_not_leave_context_for_the_next_request(): void
     {
-        $this->getJson('http://bocatto.localhost/api/_isolation/failure')->assertStatus(500);
+        $this->getJson('http://negocio-uno.localhost/api/_isolation/failure')->assertStatus(500);
         $this->assertNull($this->context()->get());
-        $this->getJson('http://otro-local.localhost/api/_isolation/users')
-            ->assertOk()->assertExactJson(['emails' => ['admin@otro-local.example']]);
+        $this->getJson('http://negocio-dos.localhost/api/_isolation/users')
+            ->assertOk()->assertExactJson(['emails' => ['admin@negocio-dos.example']]);
     }
 
     public function test_nested_internal_operations_restore_the_previous_context_even_on_error(): void
@@ -277,25 +276,10 @@ class TenantIsolationTest extends TestCase
         }
     }
 
-    public function test_third_business_uses_the_same_seeder_logic_and_remains_isolated(): void
+    public function test_third_business_remains_isolated_even_with_a_repeated_email(): void
     {
-        $seeder = new class extends TenantSeeder
-        {
-            protected function businesses(): array
-            {
-                return [...parent::businesses(), [
-                    'name' => 'Tercer negocio de prueba',
-                    'slug' => 'tercer-local',
-                    'admin' => [
-                        'name' => 'Administrador de prueba',
-                        'email' => 'admin@bocatto.example',
-                        'password' => 'Demo12345!',
-                    ],
-                ]];
-            }
-        };
-        $seeder->run();
-        $third = Tenant::where('slug', 'tercer-local')->sole();
+        $third = Tenant::create(['name' => 'Tercer negocio de prueba', 'slug' => 'tercer-local']);
+        $this->createAdministrator($third, 'admin@negocio-uno.example');
 
         foreach ([$this->first, $this->second, $third] as $tenant) {
             $this->context()->run($tenant, function () use ($tenant): void {
@@ -307,6 +291,20 @@ class TenantIsolationTest extends TestCase
         $this->assertDatabaseCount('tenants', 3);
         $this->assertDatabaseCount('users', 3);
         $this->assertNull($this->context()->get());
+    }
+
+    /** Crea la cuenta administradora de un negocio dentro de su propio contexto. */
+    private function createAdministrator(Tenant $tenant, string $email): User
+    {
+        return $this->context()->run($tenant, function () use ($tenant, $email): User {
+            $admin = new User;
+            $admin->fill(['name' => 'Administrador de prueba', 'email' => $email, 'password' => 'Demo12345!']);
+            $admin->role = 'admin';
+            $admin->is_active = true;
+            $tenant->users()->save($admin);
+
+            return $admin;
+        });
     }
 
     private function context(): TenantContext

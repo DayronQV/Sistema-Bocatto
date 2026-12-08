@@ -35,6 +35,7 @@ class TenantUserTest extends TestCase
 
         (require database_path('migrations/0001_01_01_000000_create_users_table.php'))->up();
         (require database_path('migrations/2026_12_04_173949_create_tenants_table.php'))->up();
+        (require database_path('migrations/2026_12_09_000000_add_profile_to_tenants_table.php'))->up();
         $this->tenantFieldsMigration()->up();
         app(TenantContext::class)->set(Tenant::factory()->create());
     }
