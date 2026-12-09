@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Jobs\GenerateInvoice;
+use App\Jobs\SendOrderPaidEmail;
 use App\Models\Cart;
 use App\Models\Category;
 use App\Models\DemoCard;
@@ -81,6 +82,8 @@ class DemoPayments
                 $this->shopping->advance($cart);
                 // El comprobante se genera en segundo plano, ya confirmado el pago.
                 GenerateInvoice::dispatch($order->id, $order->tenant_id)->afterCommit();
+                // El aviso por correo también va en segundo plano: un fallo del servidor de correo no afecta al pago.
+                SendOrderPaidEmail::dispatch($order->id, $order->tenant_id)->afterCommit();
             } else {
                 $order->payment_status = 'failed';
                 $order->save();
