@@ -27,7 +27,7 @@ repartidor y consulta sus ventas. Es un proyecto académico con dos negocios de 
 | Autenticación | Laravel Sanctum (tokens Bearer, sin sesiones ni cookies) |
 | Base de datos | PostgreSQL 16 |
 | Frontend (SPA) | React 19, Vite 8, Leaflet (mapa de entrega); Tailwind CSS 4 solo por su reinicio de estilos |
-| Comprobantes | Dompdf (PDF generado en segundo plano) |
+| Comprobantes y correo | Dompdf (PDF) y Laravel Mail, ambos en segundo plano |
 | Cola y caché | Cola en base de datos; caché en base de datos (desarrollo) o Redis (producción) |
 | Contenedores | Docker y Docker Compose |
 | Producción | AWS Lightsail, nginx con PHP-FPM y Cloudflare (HTTPS) |
@@ -54,7 +54,7 @@ flowchart LR
 
     subgraph BG["4 · Segundo plano"]
         Q["Cola de trabajos<br/>(tabla jobs)"]
-        W["Worker<br/>genera el comprobante<br/>PDF (Dompdf)"]
+        W["Worker<br/>comprobante PDF (Dompdf)<br/>y correo al cliente"]
         Q --> W
     end
 
@@ -113,7 +113,7 @@ Sistema-Bocatto/
 │   │   ├── Policies/         Permisos por rol y por propietario
 │   │   ├── Services/         Lógica de negocio: carrito, checkout, pagos, imágenes, comprobantes
 │   │   ├── Tenancy/          Contexto y filtro de negocio (multitenancy)
-│   │   ├── Jobs/             Trabajos en segundo plano (comprobante en PDF)
+│   │   ├── Jobs/             Trabajos en segundo plano (comprobante en PDF, correo de pago)
 │   │   └── Console/          Comandos de Artisan propios
 │   ├── database/
 │   │   ├── migrations/       Estructura de la base de datos
@@ -201,7 +201,7 @@ Se hace una sola vez y **antes de levantar el sistema**: si se genera después, 
 docker compose up -d
 ```
 
-Arranca la base de datos, la API, la cola de trabajos y el frontend. Para comprobarlo:
+Arranca la base de datos, la API, la cola de trabajos, el frontend y Mailpit (correo de pruebas). Para comprobarlo:
 
 ```powershell
 docker compose ps
@@ -231,6 +231,7 @@ al estado inicial cuando quieras. Si solo quieres crear las tablas, sin datos de
 | Tienda de Fast Food (clientes) | http://fast-food.localhost:5173 |
 | Tienda de Burger City (clientes) | http://burger-city.localhost:5173 |
 | Estado de la API | http://localhost:8000/api/status |
+| Correos del sistema (Mailpit): aquí llega el «Pago aprobado» con la factura PDF adjunta | http://localhost:8025 |
 
 Los navegadores modernos resuelven `*.localhost` solos. Si el tuyo no abre las tiendas, agrega estas líneas al
 archivo `C:\Windows\System32\drivers\etc\hosts` (en Windows, con el editor abierto como administrador) o a

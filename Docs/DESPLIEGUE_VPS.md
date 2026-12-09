@@ -12,7 +12,7 @@ desarrollo, `APP_DEBUG=true` y comprueba cambios de código en cada solicitud.
 | --- | --- |
 | `web` | nginx: sirve el frontend compilado y reenvía `/api` a PHP-FPM conservando el `Host` (el negocio se resuelve por el subdominio). |
 | `app` | PHP 8.4-FPM con OPcache sin comprobación de archivos, GD/WebP y phpredis. Guarda en caché la configuración, las rutas y los eventos al arrancar. |
-| `queue` | Trabajador de la cola (comprobantes en PDF). |
+| `queue` | Trabajador de la cola (comprobantes en PDF y correo de pago aprobado). |
 | `scheduler` | Tareas programadas (limpieza de tokens vencidos). |
 | `db` | PostgreSQL 16 con memoria ajustada. |
 | `redis` | Caché y límites de solicitudes en memoria. |
@@ -39,7 +39,10 @@ cp deploy/env.production.example .env.production
 ```
 
 Editar `.env.production`: dominio (`APP_URL`, `TENANCY_BASE_DOMAIN`, `PLATFORM_ADMIN_EMAIL`), claves
-(`DB_PASSWORD`, `PLATFORM_ADMIN_PASSWORD`) y `APP_KEY`:
+(`DB_PASSWORD`, `PLATFORM_ADMIN_PASSWORD`) y `APP_KEY`. Para que el cliente reciba el correo de pago
+aprobado, configurar también `MAIL_MAILER=smtp` y los datos del servidor de correo (`MAIL_HOST`,
+`MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`); con `MAIL_MAILER=log` el correo
+solo se escribe en el registro y no sale del servidor:
 
 ```bash
 docker compose -f docker-compose.prod.yml run --rm --entrypoint php app artisan key:generate --show

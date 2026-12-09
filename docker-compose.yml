@@ -45,6 +45,14 @@ services:
       db:
         condition: service_healthy
 
+  # Servidor de correo de pruebas: recibe los correos del sistema (p. ej. «Pago aprobado» con la factura
+  # adjunta) y los muestra en http://localhost:8025. Nada sale a internet.
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:8025:8025"
+    restart: unless-stopped
+
   db:
     image: postgres:16-alpine
     environment:
