@@ -19,3 +19,4 @@ Thumbs.db
 
 # Certificado de origen y su llave privada (producción)
 certs/
+acme/

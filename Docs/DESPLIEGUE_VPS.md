@@ -25,11 +25,10 @@ datos, en `pgdata`. **Ambos volúmenes deben respaldarse.**
 1. Un VPS con 2 GB de RAM como mínimo (Docker y el plugin Compose instalados).
 2. Un dominio con DNS **comodín**: `tudominio.com` y `*.tudominio.com` apuntando a la IP del VPS.
    Cada negocio vive en `{codigo}.tudominio.com` y la plataforma, en `tudominio.com`.
-3. HTTPS con un certificado comodín. Opciones: poner **Cloudflare** delante (proxy activado, SSL
-   «Full (strict)»; dejar `TRUSTED_PROXIES=cloudflare`, que solo confía en los rangos publicados de Cloudflare, y en el
-   firewall del VPS abrir 80/443 únicamente a esos rangos, https://www.cloudflare.com/ips) o terminar TLS en el servidor con un certificado comodín
-   (Let's Encrypt con validación DNS) y un proxy inverso hacia el puerto `WEB_PORT`. Sin HTTPS los tokens
-   viajarían en claro.
+3. Puertos 80 y 443 abiertos. nginx termina HTTPS con certificados de **Let's Encrypt** (validación HTTP),
+   uno para el dominio base, `www` y cada subdominio de negocio. Sin HTTPS los tokens viajarían en claro.
+   El DNS se administra en el registrador (Namecheap BasicDNS): registros A `@`, `www` y `*` hacia la IP del VPS.
+   En `.env.production`, `TRUSTED_PROXIES` queda vacío porque no hay proxy delante.
 
 ## Primera instalación
 
@@ -46,6 +45,26 @@ solo se escribe en el registro y no sale del servidor:
 
 ```bash
 docker compose -f docker-compose.prod.yml run --rm --entrypoint php app artisan key:generate --show
+```
+
+Certificados HTTPS (la primera vez nginx necesita alguno para arrancar el puerto 443: se puede copiar
+uno provisional en `certs/fullchain.pem` y `certs/privkey.pem`). Con el DNS ya apuntando al VPS y `web`
+en marcha:
+
+```bash
+sh deploy/renovar-certificados.sh
+```
+
+Programar la renovación diaria (solo renueva cuando faltan menos de 30 días):
+
+```bash
+(crontab -l 2>/dev/null; echo "17 3 * * * cd $HOME/bocatto && sh deploy/renovar-certificados.sh >> $HOME/renovar-certificados.log 2>&1") | crontab -
+```
+
+Al registrar un negocio nuevo, su subdominio debe añadirse al certificado:
+
+```bash
+DOMINIOS="$(cat ~/letsencrypt/dominios.txt) nuevo.tudominio.com" sh deploy/renovar-certificados.sh
 ```
 
 Construir, arrancar y preparar la base de datos:
