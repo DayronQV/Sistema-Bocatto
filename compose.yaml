@@ -4,9 +4,9 @@
 #   docker compose up -d --build
 #   → http://localhost:8080 (plataforma) · http://fast-food.localhost:8080 · http://burger-city.localhost:8080
 #
-# Arquitectura: solo «web» (nginx) publica un puerto al host. La API, el worker y el planificador corren como
-# usuario sin privilegios (appuser) y llegan a PostgreSQL y Redis por nombre de servicio en una red interna,
-# sin salida a internet y sin puertos publicados. Los datos viven en volúmenes nombrados.
+# Arquitectura: solo «web» (nginx) publica un puerto al host. Ningún proceso corre como root: nginx usa el usuario
+# nginx (uid 101), y la API, el worker y el planificador, el usuario appuser (uid 1000). Los procesos PHP llegan a
+# PostgreSQL y Redis por nombre de servicio en una red interna, sin salida a internet y sin puertos publicados. Los datos viven en volúmenes nombrados.
 # El entorno de desarrollo con recarga en caliente está en compose.dev.yaml; el del VPS, en docker-compose.prod.yml.
 
 name: bocatto
@@ -43,23 +43,29 @@ x-php: &php
 
 services:
   # Único punto de entrada publicado: sirve el frontend y reenvía /api a PHP-FPM.
+  # nginx sin privilegios: corre como el usuario nginx (uid 101) y escucha en 8080 dentro del contenedor.
   web:
     build:
       context: .
       dockerfile: docker/prod/Dockerfile
       target: web
       args:
+        NGINX_IMAGE: nginxinc/nginx-unprivileged:1.27-alpine
         NGINX_CONF: nginx.http.conf
         VITE_TENANCY_BASE_DOMAIN: ${TENANCY_BASE_DOMAIN:-localhost}
     image: bocatto-web:latest
     restart: unless-stopped
     logging: *logging
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     ports:
-      - "${APP_PORT:-8080}:80"
+      - "${APP_PORT:-8080}:8080"
     networks:
       - app_net
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/up || exit 1"]
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/up || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 3

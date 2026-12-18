@@ -188,7 +188,7 @@ flowchart LR
     NAV["Navegador<br/>localhost:8080<br/>fast-food.localhost:8080"]
 
     subgraph APPNET["Red app_net (bridge)"]
-        WEB["web · nginx 1.27<br/>frontend compilado<br/>escucha :80"]
+        WEB["web · nginx 1.27 sin privilegios<br/>usuario nginx (uid 101)<br/>frontend compilado, escucha :8080"]
     end
 
     subgraph PHP["Procesos PHP · usuario appuser (uid 1000) · en app_net y data_net"]
@@ -220,7 +220,7 @@ flowchart LR
 
 | Servicio | Puerto en el host | Red | Healthcheck | Usuario |
 | --- | --- | --- | --- | --- |
-| `web` (nginx) | **8080 → 80** (el único) | app_net | `wget /up` | nginx |
+| `web` (nginx) | **8080 → 8080** (el único) | app_net | `wget /up` | nginx (uid 101) |
 | `app` (PHP-FPM) | ninguno (`expose 9000`) | app_net + data_net | `/up` por FastCGI (`cgi-fcgi`) | appuser |
 | `queue` (worker) | ninguno | app_net + data_net | reinicio automático | appuser |
 | `scheduler` | ninguno | app_net + data_net | reinicio automático | appuser |
@@ -234,7 +234,9 @@ flowchart LR
   etapas aparte; la imagen final solo lleva el código, `vendor` y las bibliotecas que usan esas extensiones, sin
   compiladores ni Composer. Pesa 231 MB, frente a 809 MB de una imagen equivalente de una sola etapa.
 - **Sin root**: la API, el worker y el planificador corren como `appuser` (uid/gid 1000). El código es de root y solo
-  de lectura; `appuser` solo escribe en `storage/` y `bootstrap/cache/`. Además, `no-new-privileges` y `cap_drop: ALL`.
+  de lectura; `appuser` solo escribe en `storage/` y `bootstrap/cache/`. nginx usa la imagen sin privilegios
+  (`nginxinc/nginx-unprivileged`, usuario `nginx`, uid 101) y escucha en 8080. Todos llevan `no-new-privileges` y
+  `cap_drop: ALL`.
 - **Secretos fuera de git**: todo sale de `.env` (inyectado con `env_file`); en el repositorio solo está
   `.env.example`, con valores de ejemplo. `.dockerignore` impide que `.env`, `.git`, pruebas o documentación entren
   en la imagen.

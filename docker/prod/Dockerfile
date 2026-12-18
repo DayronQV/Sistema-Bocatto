@@ -2,6 +2,10 @@
 # Se construyen desde la raíz del repositorio con compose.yaml (local) o docker-compose.prod.yml (VPS).
 # Cada etapa de compilación deja sus herramientas atrás: la imagen final solo lleva lo que se ejecuta.
 
+# Imagen base de nginx: compose.yaml (local) usa la variante sin privilegios (usuario nginx, uid 101, puerto 8080);
+# el VPS conserva la oficial porque escucha en 80/443 y lee los certificados del host.
+ARG NGINX_IMAGE=nginx:1.27-alpine
+
 # ---------- Etapa 1 (builder): dependencias PHP sin paquetes de desarrollo ----------
 FROM composer:2 AS vendor
 WORKDIR /app
@@ -12,10 +16,13 @@ RUN composer dump-autoload --no-dev --classmap-authoritative --optimize --no-int
 
 # ---------- Etapa 2 (builder): extensiones de PHP compiladas ----------
 FROM php:8.4-fpm-alpine AS php-ext
+# Los paquetes de Alpine siguen la versión de la imagen base (fijarlos rompe la compilación cuando Alpine publica
+# parches); $PHPIZE_DEPS va sin comillas a propósito, porque es una lista de paquetes.
+# hadolint ignore=DL3018,SC2086
 RUN apk add --no-cache $PHPIZE_DEPS libpq-dev icu-dev libzip-dev libwebp-dev libjpeg-turbo-dev libpng-dev \
     && docker-php-ext-configure gd --with-webp --with-jpeg \
     && docker-php-ext-install -j"$(nproc)" pdo_pgsql intl zip gd opcache pcntl \
-    && pecl install redis \
+    && pecl install redis-6.3.0 \
     && docker-php-ext-enable redis
 
 # ---------- Etapa 3 (builder): frontend compilado ----------
@@ -34,6 +41,7 @@ FROM php:8.4-fpm-alpine AS app
 
 # Solo las bibliotecas que usan las extensiones en ejecución; fcgi aporta cgi-fcgi para la sonda de salud.
 # Usuario y grupo de sistema dedicados (uid/gid 1000), sin shell ni directorio personal.
+# hadolint ignore=DL3018
 RUN apk add --no-cache libpq icu-libs libzip libwebp libjpeg-turbo libpng fcgi \
     && addgroup -S -g 1000 appgroup \
     && adduser -S -D -H -u 1000 -G appgroup -s /sbin/nologin appuser \
@@ -60,8 +68,8 @@ ENTRYPOINT ["entrypoint"]
 CMD ["php-fpm"]
 
 # ---------- Servidor web: nginx con el frontend ----------
-FROM nginx:1.27-alpine AS web
-# nginx.conf (VPS, con HTTPS de Cloudflare) o nginx.http.conf (despliegue local, solo HTTP).
+FROM ${NGINX_IMAGE} AS web
+# nginx.conf (VPS, con HTTPS de Let's Encrypt) o nginx.http.conf (despliegue local, solo HTTP).
 ARG NGINX_CONF=nginx.conf
 COPY docker/prod/${NGINX_CONF} /etc/nginx/conf.d/default.conf
 COPY docker/prod/nginx-locations.conf /etc/nginx/snippets/bocatto-locations.conf
