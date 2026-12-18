@@ -41,8 +41,8 @@ abstract class DemoBusinessSeeder extends Seeder
 
     public function run(): void
     {
-        if (! app()->environment('local', 'testing')) {
-            throw new RuntimeException('El negocio de demostración solo se carga en local o testing.');
+        if (! app()->environment('local', 'testing') && ! config('platform.demo_data')) {
+            throw new RuntimeException('El negocio de demostración solo se carga en local, testing o con DEMO_DATA=true.');
         }
 
         $createdPaths = [];

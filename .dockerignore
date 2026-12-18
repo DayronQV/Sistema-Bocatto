@@ -11,3 +11,23 @@ backend/storage/app/private/*
 backend/tests
 frontend/tests
 Docs
+# Secretos y configuración local: nunca entran en una imagen.
+.env
+.env.*
+!.env.example
+**/.env
+certs
+# Material que no se ejecuta en el contenedor.
+.github
+.vscode
+.idea
+Entregables
+Evidencias
+deploy
+*.md
+compose*.yaml
+docker-compose*.yml
+frontend/.vite
+backend/storage/app/public/*
+backend/phpunit.xml
+backend/.phpunit*

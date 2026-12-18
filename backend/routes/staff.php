@@ -4,6 +4,7 @@ use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DeliveryController;
 use App\Http\Controllers\FulfillmentController;
+use App\Http\Controllers\OrderStatusController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProductImageController;
 use App\Http\Controllers\StaffUserController;
@@ -30,6 +31,10 @@ Route::middleware('role:delivery')->group(function (): void {
     Route::put('/reparto/pedidos/{order}/estado', [DeliveryController::class, 'deliver'])
         ->whereNumber('order')->middleware('throttle:fulfillment')->name('api.delivery.deliver');
 });
+
+// Punto único para avanzar el estado de un pedido: según el rol delega en despacho o en reparto.
+Route::put('/pedidos/{order}/estado', OrderStatusController::class)
+    ->whereNumber('order')->middleware(['role:admin,dispatcher,delivery', 'throttle:fulfillment'])->name('api.orders.status');
 
 Route::middleware('role:admin')->group(function (): void {
     Route::get('/admin/dashboard', DashboardController::class)->name('api.admin.dashboard');

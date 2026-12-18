@@ -1,0 +1,167 @@
+# Despliegue endurecido de Bocatto en una máquina limpia (perfil por defecto de `docker compose`).
+#
+#   cp .env.example .env
+#   docker compose up -d --build
+#   → http://localhost:8080 (plataforma) · http://fast-food.localhost:8080 · http://burger-city.localhost:8080
+#
+# Arquitectura: solo «web» (nginx) publica un puerto al host. La API, el worker y el planificador corren como
+# usuario sin privilegios (appuser) y llegan a PostgreSQL y Redis por nombre de servicio en una red interna,
+# sin salida a internet y sin puertos publicados. Los datos viven en volúmenes nombrados.
+# El entorno de desarrollo con recarga en caliente está en compose.dev.yaml; el del VPS, en docker-compose.prod.yml.
+
+name: bocatto
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+# Base común de los tres procesos PHP (API, worker de colas y planificador): misma imagen, mismo .env.
+x-php: &php
+  build:
+    context: .
+    dockerfile: docker/prod/Dockerfile
+    target: app
+  image: bocatto-app:latest
+  env_file: .env
+  # Un init mínimo como PID 1: recoge procesos huérfanos y, si el proceso principal muere, el contenedor
+  # termina con error y la política de reinicio lo vuelve a levantar.
+  init: true
+  restart: unless-stopped
+  logging: *logging
+  # Sin privilegios: no puede ganar permisos nuevos y no conserva capacidades del kernel.
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  volumes:
+    - storage:/var/www/backend/storage/app
+  networks:
+    - app_net
+    - data_net
+
+services:
+  # Único punto de entrada publicado: sirve el frontend y reenvía /api a PHP-FPM.
+  web:
+    build:
+      context: .
+      dockerfile: docker/prod/Dockerfile
+      target: web
+      args:
+        NGINX_CONF: nginx.http.conf
+        VITE_TENANCY_BASE_DOMAIN: ${TENANCY_BASE_DOMAIN:-localhost}
+    image: bocatto-web:latest
+    restart: unless-stopped
+    logging: *logging
+    ports:
+      - "${APP_PORT:-8080}:80"
+    networks:
+      - app_net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/up || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    depends_on:
+      app:
+        condition: service_healthy
+
+  # API REST de Laravel (PHP-FPM). Al arrancar aplica migraciones y, con la base vacía, carga los datos iniciales.
+  app:
+    <<: *php
+    environment:
+      BOCATTO_SETUP: "true"
+    expose:
+      - "9000"
+    healthcheck:
+      test: ["CMD", "healthcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 180s
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # Worker de colas: procesa en segundo plano, desde Redis, la factura PDF y el correo de pago aprobado.
+  queue:
+    <<: *php
+    command: ["php", "artisan", "queue:work", "redis", "--sleep=1", "--tries=3", "--max-time=3600"]
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      app:
+        condition: service_healthy
+
+  # Tareas programadas (limpieza diaria de tokens vencidos).
+  scheduler:
+    <<: *php
+    command: ["php", "artisan", "schedule:work"]
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      app:
+        condition: service_healthy
+
+  # PostgreSQL: sin «ports», solo accesible desde la red interna por el nombre «db».
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:?Define DB_DATABASE en .env}
+      POSTGRES_USER: ${DB_USERNAME:?Define DB_USERNAME en .env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en .env}
+    expose:
+      - "5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - data_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Redis: caché, límites de uso y cola de trabajos. Con contraseña, persistencia AOF y sin «ports».
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Define REDIS_PASSWORD en .env}
+    command: ["sh", "-c", "exec redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction --requirepass \"$$REDIS_PASSWORD\""]
+    expose:
+      - "6379"
+    volumes:
+      - redisdata:/data
+    networks:
+      - data_net
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+networks:
+  # Red de la aplicación: web ↔ API.
+  app_net:
+    driver: bridge
+  # Red de datos: API, worker y planificador ↔ PostgreSQL y Redis. «internal» le quita la salida a internet.
+  data_net:
+    driver: bridge
+    internal: true
+
+volumes:
+  pgdata:
+  redisdata:
+  storage:

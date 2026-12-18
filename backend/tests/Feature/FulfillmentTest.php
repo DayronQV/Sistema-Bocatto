@@ -208,6 +208,27 @@ class FulfillmentTest extends TenantTestCase
         $this->assertSame('on_way', $barrier->value('fulfillment_status'));
     }
 
+    public function test_the_single_status_route_advances_by_role_until_delivered(): void
+    {
+        $path = '/api/pedidos/'.$this->orderId.'/estado';
+
+        // El cliente no puede cambiar el estado de su pedido.
+        $this->requestTo($this->cookies, $this->business, 'PUT', $path, ['to_status' => 'on_way'])->assertForbidden();
+
+        // El despachador lo envía con un repartidor, igual que en la ruta de despacho.
+        $this->requestTo($this->staff, $this->business, 'PUT', $path, ['to_status' => 'on_way', 'delivery_id' => $this->courier->id])
+            ->assertOk()->assertJsonPath('data.fulfillment_status', 'on_way');
+        $this->requestTo($this->staff, $this->business, 'PUT', $path, ['to_status' => 'delivered'])->assertForbidden();
+
+        // El repartidor asignado confirma la entrega por la misma ruta.
+        $courier = [];
+        $this->loginAs($courier, $this->courier)->assertOk();
+        $this->requestTo($courier, $this->business, 'PUT', $path)->assertOk()->assertJsonPath('data.fulfillment_status', 'delivered');
+        $this->assertDatabaseHas('orders', ['id' => $this->orderId, 'fulfillment_status' => 'delivered']);
+        $this->assertSame(['preparing', 'on_way', 'delivered'], DB::table('order_status_history')
+            ->where('order_id', $this->orderId)->orderBy('id')->pluck('to_status')->all());
+    }
+
     private function advance(string $status, array $overrides = []): TestResponse
     {
         $payload = ['to_status' => $status];

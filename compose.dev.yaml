@@ -1,3 +1,7 @@
+# Entorno de DESARROLLO con recarga en caliente (monta el código con bind mounts). No usar para desplegar:
+# el despliegue endurecido es compose.yaml. Uso: docker compose -f compose.dev.yaml up -d
+name: sistema-bocatto
+
 services:
   app:
     init: true
@@ -14,7 +18,7 @@ services:
     # La carpeta backend viene de Windows (sistema de archivos 9p, lento): leer .env y cada archivo de
     # config/ en todas las solicitudes costaba ~200 ms. Solo el servidor web usa una caché de configuración
     # guardada dentro del contenedor (APP_CONFIG_CACHE); artisan y las pruebas no la ven. Tras cambiar
-    # backend/.env o backend/config/ ejecuta: docker compose restart app
+    # backend/.env o backend/config/ ejecuta: docker compose -f compose.dev.yaml restart app
     command:
       - sh
       - -c
@@ -30,7 +34,7 @@ services:
         condition: service_healthy
 
   # Procesa los trabajos en segundo plano (p. ej. generar el comprobante en PDF de un pedido pagado).
-  # No recarga el código solo: tras cambiar un trabajo ejecuta `docker compose restart queue`.
+  # No recarga el código solo: tras cambiar un trabajo ejecuta `docker compose -f compose.dev.yaml restart queue`.
   queue:
     init: true
     build:

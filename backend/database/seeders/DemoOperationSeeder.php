@@ -83,8 +83,8 @@ abstract class DemoOperationSeeder extends Seeder
 
     public function run(): void
     {
-        if (! app()->environment('local', 'testing')) {
-            throw new RuntimeException('Los datos de demostración solo se cargan en local o testing.');
+        if (! app()->environment('local', 'testing') && ! config('platform.demo_data')) {
+            throw new RuntimeException('Los datos de demostración solo se cargan en local, testing o con DEMO_DATA=true.');
         }
 
         $this->call($this->catalogSeeder());
