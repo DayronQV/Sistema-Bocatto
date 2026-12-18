@@ -75,7 +75,17 @@ class FastFoodSeederTest extends TenantTestCase
     {
         $this->app->detectEnvironment(fn (): string => 'production');
 
-        $this->expectExceptionMessage('solo se carga en local o testing');
+        $this->expectExceptionMessage('solo se carga en local, testing o con DEMO_DATA=true');
         app(FastFoodSeeder::class)->run();
+    }
+
+    public function test_demo_data_flag_allows_it_outside_local_for_the_hardened_deployment(): void
+    {
+        $this->app->detectEnvironment(fn (): string => 'production');
+        config(['platform.demo_data' => true]);
+
+        app(FastFoodSeeder::class)->run();
+
+        $this->assertTrue(Tenant::where('slug', 'fast-food')->exists());
     }
 }

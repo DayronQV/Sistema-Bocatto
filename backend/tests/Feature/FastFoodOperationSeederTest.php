@@ -255,7 +255,7 @@ class FastFoodOperationSeederTest extends TenantTestCase
     {
         $this->app->detectEnvironment(fn (): string => 'production');
 
-        $this->expectExceptionMessage('solo se cargan en local o testing');
+        $this->expectExceptionMessage('solo se cargan en local, testing o con DEMO_DATA=true');
         app(FastFoodOperationSeeder::class)->run();
     }
 }

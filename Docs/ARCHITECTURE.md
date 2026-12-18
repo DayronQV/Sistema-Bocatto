@@ -282,9 +282,12 @@ Sistema-Bocatto/
 │   ├── index.html
 │   ├── package.json
 │   └── vite.config.js
-├── docker/app/Dockerfile
+├── docker/app/Dockerfile        imagen de desarrollo
+├── docker/prod/Dockerfile       imagen multi-etapa sin root (despliegue)
 ├── Docs/
-├── docker-compose.yml
+├── compose.yaml                 despliegue endurecido local
+├── compose.dev.yaml             desarrollo
+├── docker-compose.prod.yml      VPS
 └── README.md
 ```
 

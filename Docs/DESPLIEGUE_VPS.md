@@ -1,7 +1,7 @@
 # Despliegue en un VPS
 
 Esta guía publica Sistema-Bocatto en un servidor Linux con Docker. El entorno de desarrollo
-(`docker-compose.yml`) **no** debe usarse en producción: usa `php artisan serve`, Vite en modo
+(`compose.dev.yaml`) **no** debe usarse en producción: usa `php artisan serve`, Vite en modo
 desarrollo, `APP_DEBUG=true` y comprueba cambios de código en cada solicitud.
 
 ## Qué se despliega
@@ -62,6 +62,14 @@ negocios se registran desde el panel de la plataforma.
 Comprobar: `curl https://tudominio.com/api/status` debe responder `{"data":{"status":"ok",...}}`.
 
 ## Actualizar
+
+La imagen de la API corre como `appuser` (uid/gid 1000). Antes de esa versión corría como `www-data` (uid 82),
+así que, **una sola vez**, al actualizar desde una versión anterior hay que pasarle el volumen de archivos al nuevo
+usuario (si no, la API no puede escribir fotos, logos ni facturas):
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.production run --rm --no-deps -u 0 --entrypoint chown app -R 1000:1000 /var/www/backend/storage/app
+```
 
 ```bash
 git pull

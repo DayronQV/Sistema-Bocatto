@@ -76,7 +76,7 @@ También se verificó lo siguiente:
 
 | Archivo | Responsabilidad |
 | --- | --- |
-| `docker-compose.yml` | Volumen `backend_vendor` y trabajadores PHP. |
+| `compose.dev.yaml` | Volumen `backend_vendor` y trabajadores PHP. |
 | `docker/app/Dockerfile` y `docker/app/development.ini` | Arranque del servidor y OPcache para desarrollo. |
 | `backend/app/Services/CatalogImages.php` y `backend/app/Http/Controllers/ProductImageController.php` | Revalidación de fotografías después de comprobar el acceso. |
 | `frontend/src/services/api.js` | Reutilización y renovación del token CSRF. |
@@ -90,13 +90,13 @@ Composer se ejecuta en el servicio `app`, para instalar dependencias en el volum
 Editar archivos PHP no requiere reiniciar el contenedor: OPcache comprueba sus cambios (cada 2 segundos). Si se modifica `backend/.env` o algo dentro de `backend/config/`, se aplica con:
 
 ```powershell
-docker compose restart app
+docker compose -f compose.dev.yaml restart app
 ```
 
 Esto se debe a que el servidor usa `--no-reload` para permitir los trabajadores. Si se modifica el Dockerfile o la configuración PHP copiada a la imagen, se reconstruye con:
 
 ```powershell
-docker compose up -d --build app
+docker compose -f compose.dev.yaml up -d --build app
 ```
 
 ## Segunda ronda: clic inmediato (diciembre de 2026)
@@ -110,7 +110,7 @@ docker compose up -d --build app
 
 | Dónde | Cambio |
 | --- | --- |
-| `docker-compose.yml` (servicio `app`) | Al arrancar genera una caché de configuración dentro del contenedor (`APP_CONFIG_CACHE=/tmp/bocatto-config.php`) y sirve con `php -S` usando `opcache.revalidate_freq=2` y `realpath_cache_ttl=600`. `artisan` y las pruebas no usan esa caché. |
+| `compose.dev.yaml` (servicio `app`) | Al arrancar genera una caché de configuración dentro del contenedor (`APP_CONFIG_CACHE=/tmp/bocatto-config.php`) y sirve con `php -S` usando `opcache.revalidate_freq=2` y `realpath_cache_ttl=600`. `artisan` y las pruebas no usan esa caché. |
 | `frontend/src/services/api.js` | `prefetch(path)`: respuesta pedida por adelantado, válida 8 s, usada una vez y descartada por cualquier escritura (POST, PATCH, DELETE) o 401. |
 | `frontend/src/components/AppShell.jsx` | Al pasar el cursor, enfocar o presionar un enlace del menú se piden los datos de esa pantalla. |
 | `frontend/src/pages/ProductsPage.jsx` | El antirrebote solo se aplica al escribir una búsqueda. |

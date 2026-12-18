@@ -28,7 +28,7 @@ repartidor y consulta sus ventas. Es un proyecto académico con dos negocios de 
 | Base de datos | PostgreSQL 16 |
 | Frontend (SPA) | React 19, Vite 8, Leaflet (mapa de entrega); Tailwind CSS 4 solo por su reinicio de estilos |
 | Comprobantes y correo | Dompdf (PDF) y Laravel Mail, ambos en segundo plano |
-| Cola y caché | Cola en base de datos; caché en base de datos (desarrollo) o Redis (producción) |
+| Cola y caché | Redis (despliegue endurecido) o base de datos (desarrollo y VPS) |
 | Contenedores | Docker y Docker Compose |
 | Producción | AWS Lightsail, nginx con PHP-FPM y Cloudflare (HTTPS) |
 | Pruebas y calidad | PHPUnit, `node:test`, Laravel Pint y GitHub Actions (CI) |
@@ -53,7 +53,7 @@ flowchart LR
     end
 
     subgraph BG["4 · Segundo plano"]
-        Q["Cola de trabajos<br/>(tabla jobs)"]
+        Q["Cola de trabajos<br/>(Redis o tabla jobs)"]
         W["Worker<br/>comprobante PDF (Dompdf)<br/>y correo al cliente"]
         Q --> W
     end
@@ -61,7 +61,7 @@ flowchart LR
     subgraph DATOS["5 · Datos"]
         PG[("PostgreSQL 16<br/>una sola base<br/>tenant_id en cada tabla")]
         FS[("Almacenamiento privado<br/>fotos · logos · PDF<br/>una carpeta por negocio")]
-        RD[("Redis (producción)<br/>caché y límites de uso")]
+        RD[("Redis<br/>caché, límites de uso<br/>y cola")]
     end
 
     TIENDA -- "HTTPS · JSON<br/>token Bearer" --> EDGE
@@ -132,18 +132,159 @@ Sistema-Bocatto/
 │   └── tests/                Pruebas del cliente HTTP
 ├── docker/
 │   ├── app/                  Imagen de desarrollo del backend
-│   └── prod/                 Imágenes y configuración de producción (nginx, PHP-FPM)
+│   └── prod/                 Imagen multi-etapa sin root, nginx y PHP-FPM (despliegue endurecido y VPS)
 ├── deploy/                   Ejemplo de variables de entorno de producción
 ├── Docs/                     Documentación (arquitectura, base de datos, decisiones, despliegue)
 ├── .github/workflows/        Integración continua (CI)
-├── docker-compose.yml        Entorno de desarrollo
-└── docker-compose.prod.yml   Entorno de producción
+├── compose.yaml              Despliegue endurecido local (un solo comando)
+├── .env.example              Variables del despliegue endurecido (copiar a .env)
+├── compose.dev.yaml          Entorno de desarrollo con recarga en caliente
+└── docker-compose.prod.yml   Producción en el VPS (HTTPS con Cloudflare)
 ```
 
-## Instalación y puesta en marcha
+## Despliegue rápido y endurecido (un solo comando)
 
-Con estos pasos se levanta todo el sistema en tu computador, con la base de datos y los datos de demostración ya
-cargados. La primera vez tarda entre 5 y 10 minutos, casi todo descargando imágenes y dependencias.
+Es la forma de **ejecutar** el sistema en cualquier máquina con Docker, por ejemplo para revisarlo o auditarlo. Solo
+necesita Docker (Docker Desktop o Docker Engine con Compose v2), Git y el puerto **8080** libre. No hay que instalar
+PHP, Node ni PostgreSQL, ni ejecutar migraciones o seeders a mano.
+
+```powershell
+git clone https://github.com/DayronQV/Sistema-Bocatto.git
+cd Sistema-Bocatto
+```
+
+```powershell
+cp .env.example .env
+```
+
+```powershell
+docker compose up -d --build
+```
+
+La primera construcción tarda unos minutos. Al arrancar, el servicio `app` genera la clave de cifrado si `.env` no
+la trae, aplica las migraciones y, solo si la base está vacía, carga el superadministrador y los dos negocios de
+demostración (`DEMO_DATA=true`). Repetir `up` no vuelve a sembrar ni borra datos.
+
+```powershell
+docker compose ps
+```
+
+Cuando `app`, `db`, `redis` y `web` digan `healthy`, abre:
+
+| Pantalla | Dirección |
+| --- | --- |
+| Acceso central (personal y superadministrador) | http://localhost:8080 |
+| Tienda de Fast Food | http://fast-food.localhost:8080 |
+| Tienda de Burger City | http://burger-city.localhost:8080 |
+| Estado de la API | http://localhost:8080/api/status |
+
+Las cuentas de demostración están en [`Docs/DATOS_DEMOSTRACION.md`](Docs/DATOS_DEMOSTRACION.md) (superadministrador
+`superadmin@bocatto.example`, contraseña `Bocatto#Admin2026`, definida en `.env`).
+
+### Red y puertos
+
+```mermaid
+flowchart LR
+    NAV["Navegador<br/>localhost:8080<br/>fast-food.localhost:8080"]
+
+    subgraph APPNET["Red app_net (bridge)"]
+        WEB["web · nginx 1.27<br/>frontend compilado<br/>escucha :80"]
+    end
+
+    subgraph PHP["Procesos PHP · usuario appuser (uid 1000) · en app_net y data_net"]
+        APP["app · API Laravel<br/>PHP-FPM, expose 9000"]
+        QUEUE["queue · worker<br/>factura PDF y correo"]
+        SCHED["scheduler<br/>tareas programadas"]
+    end
+
+    subgraph DATANET["Red data_net (bridge internal: sin salida a internet)"]
+        DB[("db · PostgreSQL 16<br/>expose 5432<br/>volumen pgdata")]
+        RD[("redis · Redis 7<br/>expose 6379, con contraseña<br/>volumen redisdata (AOF)")]
+    end
+
+    NAV -- "HTTP · puerto 8080 del host<br/>(único puerto publicado)" --> WEB
+    WEB -- "FastCGI app:9000<br/>/api y /up" --> APP
+    APP -- "SQL · db:5432" --> DB
+    APP -- "caché, límites de uso<br/>y encola · redis:6379" --> RD
+    QUEUE -- "toma los trabajos" --> RD
+    QUEUE -- "lee el pedido" --> DB
+    SCHED -- "limpieza diaria" --> DB
+
+    classDef borde fill:#fef3c7,stroke:#b45309,color:#0f172a
+    classDef capa fill:#dcfce7,stroke:#15803d,color:#0f172a
+    classDef dato fill:#ede9fe,stroke:#6d28d9,color:#0f172a
+    class NAV,WEB borde
+    class APP,QUEUE,SCHED capa
+    class DB,RD dato
+```
+
+| Servicio | Puerto en el host | Red | Healthcheck | Usuario |
+| --- | --- | --- | --- | --- |
+| `web` (nginx) | **8080 → 80** (el único) | app_net | `wget /up` | nginx |
+| `app` (PHP-FPM) | ninguno (`expose 9000`) | app_net + data_net | `/up` por FastCGI (`cgi-fcgi`) | appuser |
+| `queue` (worker) | ninguno | app_net + data_net | reinicio automático | appuser |
+| `scheduler` | ninguno | app_net + data_net | reinicio automático | appuser |
+| `db` (PostgreSQL 16) | ninguno (`expose 5432`) | data_net | `pg_isready -U usuario -d base` | postgres |
+| `redis` (Redis 7) | ninguno (`expose 6379`) | data_net | `redis-cli ping` | redis |
+
+### Qué lo hace endurecido
+
+- **Imagen multi-etapa** ([`docker/prod/Dockerfile`](docker/prod/Dockerfile)): Composer instala sin dependencias de
+  desarrollo (`--no-dev`, autoload optimizado) y las extensiones `pdo_pgsql`, `redis`, `gd`, `intl`… se compilan en
+  etapas aparte; la imagen final solo lleva el código, `vendor` y las bibliotecas que usan esas extensiones, sin
+  compiladores ni Composer. Pesa 231 MB, frente a 809 MB de una imagen equivalente de una sola etapa.
+- **Sin root**: la API, el worker y el planificador corren como `appuser` (uid/gid 1000). El código es de root y solo
+  de lectura; `appuser` solo escribe en `storage/` y `bootstrap/cache/`. Además, `no-new-privileges` y `cap_drop: ALL`.
+- **Secretos fuera de git**: todo sale de `.env` (inyectado con `env_file`); en el repositorio solo está
+  `.env.example`, con valores de ejemplo. `.dockerignore` impide que `.env`, `.git`, pruebas o documentación entren
+  en la imagen.
+- **Datos aislados**: PostgreSQL y Redis no publican puertos y viven en una red `internal`; solo los alcanzan los
+  procesos PHP, por nombre de servicio (`db`, `redis`). Redis exige contraseña.
+- **Arranque ordenado y recuperación**: `depends_on` con `condition: service_healthy`, healthchecks en todos los
+  servicios con estado y `restart: unless-stopped`. Si un proceso muere, Docker reinicia el contenedor.
+- **Persistencia**: volúmenes nombrados `pgdata`, `redisdata` (AOF) y `storage` (fotos, logos y facturas PDF).
+  `docker compose down` los conserva; solo `docker compose down -v` los borra.
+- **Cola en Redis**: el pago aprobado encola la factura PDF y el correo, y el worker los procesa en segundo plano.
+
+### Comprobaciones rápidas
+
+```powershell
+docker compose exec app whoami
+```
+
+```powershell
+docker compose exec app php artisan migrate:status
+```
+
+```powershell
+docker compose logs -f queue
+```
+
+```powershell
+docker compose stats
+```
+
+Desde el host, `localhost:6379` rechaza la conexión, y `localhost:5432` también, salvo que el equipo tenga su propio
+PostgreSQL instalado. `docker compose port db 5432` confirma que el contenedor no publica ese puerto.
+
+### Detener y limpiar
+
+```powershell
+docker compose down
+```
+
+```powershell
+docker compose down -v
+```
+
+El primero apaga y conserva los datos; el segundo también borra los volúmenes, para empezar de cero.
+
+## Entorno de desarrollo (con recarga en caliente)
+
+Para **programar**: monta el código con bind mounts, sirve la API con `php artisan serve` y el frontend con Vite, y
+recarga los cambios al instante. Usa su propio archivo, `compose.dev.yaml`, que no se usa para desplegar. Para solo
+**ejecutar** el sistema, usa el despliegue endurecido de la sección anterior. La primera vez tarda entre 5 y 10
+minutos, casi todo descargando imágenes y dependencias.
 
 ### Qué necesitas instalado
 
@@ -154,7 +295,7 @@ cargados. La primera vez tarda entre 5 y 10 minutos, casi todo descargando imág
   dentro de Docker.
 - Los puertos **5173** (aplicación), **8000** (API) libres en tu equipo.
 
-### Paso 1. Descargar el proyecto
+### Desarrollo · paso 1. Descargar el proyecto
 
 ```powershell
 git clone https://github.com/DayronQV/Sistema-Bocatto.git
@@ -162,9 +303,9 @@ cd Sistema-Bocatto
 ```
 
 Todos los comandos siguientes se ejecutan desde esta carpeta, la raíz del repositorio (donde está
-`docker-compose.yml`). En Windows funcionan en PowerShell; en macOS o Linux, en cualquier terminal.
+`compose.dev.yaml`). En Windows funcionan en PowerShell; en macOS o Linux, en cualquier terminal.
 
-### Paso 2. Crear el archivo de configuración
+### Desarrollo · paso 2. Crear el archivo de configuración
 
 Copia la configuración de ejemplo. No hace falta editarla: ya coincide con la base de datos de Docker.
 
@@ -176,54 +317,54 @@ Copy-Item backend/.env.example backend/.env
 cp backend/.env.example backend/.env
 ```
 
-### Paso 3. Construir las imágenes y descargar las dependencias
+### Desarrollo · paso 3. Construir las imágenes y descargar las dependencias
 
 ```powershell
-docker compose build app
-docker compose run --rm --no-deps app composer install
-docker compose run --rm --no-deps vite npm ci
+docker compose -f compose.dev.yaml build app
+docker compose -f compose.dev.yaml run --rm --no-deps app composer install
+docker compose -f compose.dev.yaml run --rm --no-deps vite npm ci
 ```
 
 Instalan las dependencias de PHP (Composer) y de JavaScript (npm) dentro de Docker. Es la parte más lenta.
 
-### Paso 4. Generar la clave de la aplicación
+### Desarrollo · paso 4. Generar la clave de la aplicación
 
 ```powershell
-docker compose run --rm --no-deps app php artisan key:generate
+docker compose -f compose.dev.yaml run --rm --no-deps app php artisan key:generate
 ```
 
 Se hace una sola vez y **antes de levantar el sistema**: si se genera después, hay que reiniciar el servicio
-`app` (`docker compose restart app`).
+`app` (`docker compose -f compose.dev.yaml restart app`).
 
-### Paso 5. Levantar el sistema
+### Desarrollo · paso 5. Levantar el sistema
 
 ```powershell
-docker compose up -d
+docker compose -f compose.dev.yaml up -d
 ```
 
 Arranca la base de datos, la API, la cola de trabajos, el frontend y Mailpit (correo de pruebas). Para comprobarlo:
 
 ```powershell
-docker compose ps
+docker compose -f compose.dev.yaml ps
 ```
 
 Deben aparecer `app`, `db`, `queue` y `vite` en estado «Up» (la base de datos, además, «healthy»).
 
-### Paso 6. Crear las tablas y cargar los datos de demostración
+### Desarrollo · paso 6. Crear las tablas y cargar los datos de demostración
 
 Este comando ejecuta las **migraciones** (crea todas las tablas) y los **seeders** (cargan el superadministrador,
 los dos negocios, su catálogo con imágenes, su personal, sus clientes, las tarjetas de pago y los pedidos de ejemplo):
 
 ```powershell
-docker compose exec -T app php artisan migrate:fresh --seed --force
+docker compose -f compose.dev.yaml exec -T app php artisan migrate:fresh --seed --force
 ```
 
 Verás una lista de migraciones y de seeders terminando en `DONE`. Tarda unos 20 segundos. Cuidado: `migrate:fresh`
 **borra todos los datos locales** y los vuelve a crear; es el comando correcto para empezar y también para volver
 al estado inicial cuando quieras. Si solo quieres crear las tablas, sin datos de ejemplo, usa
-`docker compose exec -T app php artisan migrate`.
+`docker compose -f compose.dev.yaml exec -T app php artisan migrate`.
 
-### Paso 7. Abrir el sistema
+### Desarrollo · paso 7. Abrir el sistema
 
 | Pantalla | Dirección |
 | --- | --- |
@@ -248,25 +389,25 @@ Para ingresar necesitas una cuenta: las de demostración están en [`Docs/DATOS_
 ### Uso diario
 
 ```powershell
-docker compose up -d       # encender el sistema
-docker compose stop        # apagarlo sin perder datos
-docker compose down -v     # apagarlo y borrar la base de datos y las dependencias (volver a empezar desde el Paso 3)
-docker compose logs -f app # ver los mensajes de la API
+docker compose -f compose.dev.yaml up -d       # encender el sistema
+docker compose -f compose.dev.yaml stop        # apagarlo sin perder datos
+docker compose -f compose.dev.yaml down -v     # apagarlo y borrar la base de datos y las dependencias (volver a empezar desde el paso 3)
+docker compose -f compose.dev.yaml logs -f app # ver los mensajes de la API
 ```
 
-Si cambias `backend/.env`, reinicia la API con `docker compose restart app`.
+Si cambias `backend/.env`, reinicia la API con `docker compose -f compose.dev.yaml restart app`.
 
 ### Problemas frecuentes
 
 - **«Cannot connect to the Docker daemon» o similar:** Docker Desktop no está abierto. Ábrelo y espera a que inicie.
 - **«port is already allocated»:** otro programa usa el puerto 5173 u 8000. Ciérralo o cambia el puerto en
-  `docker-compose.yml`.
-- **La página abre pero dice «No pudimos abrir este negocio»:** falta cargar los datos (Paso 6) o el navegador no
-  resuelve `*.localhost` (ver el archivo `hosts` en el Paso 7).
-- **Error «No application encryption key»:** falta generar la clave (Paso 4); después, `docker compose restart app`.
+  `compose.dev.yaml`.
+- **La página abre pero dice «No pudimos abrir este negocio»:** falta cargar los datos (paso 6) o el navegador no
+  resuelve `*.localhost` (ver el archivo `hosts` en el paso 7).
+- **Error «No application encryption key»:** falta generar la clave (paso 4); después, `docker compose -f compose.dev.yaml restart app`.
 - **La pantalla queda en blanco o `vite` no arranca:** faltan las dependencias de JavaScript; repite
-  `docker compose run --rm --no-deps vite npm ci` y luego `docker compose up -d`.
-- **Quieres volver todo al estado inicial:** repite el Paso 6.
+  `docker compose -f compose.dev.yaml run --rm --no-deps vite npm ci` y luego `docker compose -f compose.dev.yaml up -d`.
+- **Quieres volver todo al estado inicial:** repite el paso 6.
 
 ## Cómo funciona el inicio de sesión
 
@@ -315,8 +456,8 @@ Todas las cuentas, contraseñas y tarjetas de prueba de cada rol y de cada negoc
 ## Pruebas
 
 ```powershell
-docker compose exec -T -e DB_CONNECTION=pgsql -e DB_DATABASE=bocatto app php artisan test --compact
-docker compose exec -T vite npm test
+docker compose -f compose.dev.yaml exec -T -e DB_CONNECTION=pgsql -e DB_DATABASE=bocatto app php artisan test --compact
+docker compose -f compose.dev.yaml exec -T vite npm test
 ```
 
 La primera comprueba la API en PostgreSQL con esquemas temporales (no toca los datos de demostración) y tarda unos 4

@@ -39,10 +39,10 @@ cualquier cuenta de cliente.
 
 ```powershell
 # Recrear todo el entorno local con estos datos (borra los datos locales)
-docker compose exec -T app php artisan migrate:fresh --seed --force
+docker compose -f compose.dev.yaml exec -T app php artisan migrate:fresh --seed --force
 
 # Cargar solo la operación de Fast Food sin borrar nada (si ya hay pedidos, no los vuelve a crear)
-docker compose exec -T app php artisan db:seed --class=FastFoodOperationSeeder
+docker compose -f compose.dev.yaml exec -T app php artisan db:seed --class=FastFoodOperationSeeder
 ```
 
 Los clientes entran en `http://fast-food.localhost:5173/`; el personal, por el acceso central `http://localhost:5173/`.
@@ -114,7 +114,7 @@ Fast Food» se llama aquí «Doble Burger City»). Lo carga `BurgerCityOperation
 
 ```powershell
 # Cargar solo la operación de Burger City sin borrar nada (si ya hay pedidos, no los vuelve a crear)
-docker compose exec -T app php artisan db:seed --class=BurgerCityOperationSeeder
+docker compose -f compose.dev.yaml exec -T app php artisan db:seed --class=BurgerCityOperationSeeder
 ```
 
 Los clientes entran y pueden **crear su cuenta** en `http://burger-city.localhost:5173/` (iniciar sesión o «Crear cuenta»);
