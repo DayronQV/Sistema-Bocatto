@@ -12,6 +12,10 @@ central (`http://localhost:5173` en local); los **clientes**, en la tienda de su
 central es `https://incidenciasupse.site` y las tiendas, `https://fast-food.incidenciasupse.site` y
 `https://burger-city.incidenciasupse.site`.
 
+> Con el despliegue endurecido (`docker compose up -d --build`, ver el README) cambia el puerto `5173` por `8080`:
+> acceso central `http://localhost:8080` y tiendas `http://fast-food.localhost:8080` y
+> `http://burger-city.localhost:8080`. Las cuentas son las mismas.
+
 | Rol | Negocio | Correo | Contraseña |
 | --- | --- | --- | --- |
 | Superadministrador (solo local) | Plataforma | `superadmin@bocatto.example` | `Bocatto#Admin2026` |
